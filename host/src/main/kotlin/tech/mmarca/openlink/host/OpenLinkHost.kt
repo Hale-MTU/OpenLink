@@ -25,6 +25,7 @@ import tech.mmarca.openlink.OpenLinkRecordingMode
 import tech.mmarca.openlink.OpenLinkRecordingPhase
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
+import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkState
 import tech.mmarca.openlink.OpenLinkTrust
@@ -229,6 +230,14 @@ class OpenLinkHost(
             // A caller without the capability handed over files nobody will read.
             if (!taken) received.closeDescriptors()
         }
+
+        override fun getRunDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> =
+            gatedValue(OpenLink.CAPABILITY_DYNAMICS, emptyList()) {
+                capabilities.runDynamics(sinceMillis)
+                    .filter { it.workoutStartMillis > sinceMillis }
+                    .sortedBy { it.workoutStartMillis }
+                    .take(OpenLinkRunDynamics.MAX_PER_ANSWER)
+            }
     }
 
     // --- events the host app publishes

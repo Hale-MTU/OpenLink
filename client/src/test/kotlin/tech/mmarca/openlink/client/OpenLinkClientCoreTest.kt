@@ -30,6 +30,7 @@ import tech.mmarca.openlink.OpenLinkSampleType
 import tech.mmarca.openlink.OpenLinkSigners
 import tech.mmarca.openlink.OpenLinkSetting
 import tech.mmarca.openlink.OpenLinkSettingKeys
+import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkState
 import tech.mmarca.openlink.OpenLinkTrust
@@ -71,6 +72,11 @@ class OpenLinkClientCoreTest {
             sentTiles += tiles!!.withoutDescriptors().tiles
             sentFiles += tiles.tiles.filter { it.descriptor != null }.map { it.withoutDescriptor() }
         }
+        var runs = emptyList<OpenLinkRunDynamics>()
+        override fun getRunDynamics(sinceMillis: Long): MutableList<OpenLinkRunDynamics> {
+            calls += "dynamics:$sinceMillis"
+            return runs.filter { it.workoutStartMillis > sinceMillis }.take(OpenLinkRunDynamics.MAX_PER_ANSWER).toMutableList()
+        }
         override fun asBinder(): IBinder? = null
     }
 
@@ -81,6 +87,8 @@ class OpenLinkClientCoreTest {
             closed = true
         }
     }
+
+    private fun run(start: Long) = OpenLinkRunDynamics(start, "w1", emptyList())
 
     private object NoListener : IOpenLinkListener {
         override fun onStateChanged(state: OpenLinkState?) = Unit
@@ -98,6 +106,27 @@ class OpenLinkClientCoreTest {
     private val pending = OpenLinkState(trust = OpenLinkTrust.PENDING)
     private var now = 100L
     private val core = OpenLinkClientCore(OpenLink.ALL_CAPABILITIES, "2.17.0", clock = { now })
+
+    @Test
+    fun `run dynamics are read page by page after the time asked`() {
+        val host = FakeHost(trusted).apply { runs = (1..45L).map { run(it * 1_000) } }
+        core.onConnected(host, NoListener)
+
+        val runs = core.runDynamics(sinceMillis = 2_000)
+
+        assertThat(runs.map { it.workoutStartMillis }).isEqualTo((3..45L).map { it * 1_000 })
+        assertThat(host.calls.filter { it.startsWith("dynamics") }).containsExactly("dynamics:2000", "dynamics:22000", "dynamics:42000").inOrder()
+    }
+
+    @Test
+    fun `without the dynamics grant, as with a version 3 host, no run is asked for`() {
+        val v3 = trusted.copy(protocolVersion = 3, grantedCapabilities = OpenLink.ALL_CAPABILITIES - OpenLink.CAPABILITY_DYNAMICS)
+        val host = FakeHost(v3).apply { runs = listOf(run(5_000)) }
+        core.onConnected(host, NoListener)
+
+        assertThat(core.runDynamics(0)).isEmpty()
+        assertThat(host.calls.none { it.startsWith("dynamics") }).isTrue()
+    }
 
     @Test
     fun `the app's later change of a setting wins, also at the same time`() {

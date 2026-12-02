@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import tech.mmarca.openlink.IOpenLinkHost
 import tech.mmarca.openlink.IOpenLinkListener
 import tech.mmarca.openlink.OpenLink
@@ -30,6 +31,7 @@ import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
+import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkSigners
 import tech.mmarca.openlink.OpenLinkState
@@ -196,6 +198,19 @@ class OpenLinkClient(
     fun resumeRecording(sessionId: String) = call { core.resumeRecording(sessionId) }
     fun subscribeLive(subscription: OpenLinkLiveSubscription) = call { core.subscribeLive(subscription) }
     fun unsubscribeLive(sessionId: String) = call { core.unsubscribeLive(sessionId) }
+
+    /**
+     * The runs' dynamics the host holds that started after [sinceMillis] (version 4), oldest
+     * first; empty without the grant, a host, or when the call failed. Read it again on
+     * [dataWritten]: a host announces a write once it holds a new run's dynamics.
+     */
+    suspend fun runDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> = withContext(serial) {
+        runCatching { core.runDynamics(sinceMillis) }.getOrElse {
+            Log.w(TAG, "host call failed", it)
+            if (bound) lost()
+            emptyList()
+        }
+    }
 
     // --- binding
 

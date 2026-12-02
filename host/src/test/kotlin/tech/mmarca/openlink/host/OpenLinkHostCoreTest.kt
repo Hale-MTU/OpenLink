@@ -119,10 +119,14 @@ class OpenLinkHostCoreTest {
         assertThat(core.allows(vitals, OpenLink.CAPABILITY_SETTINGS)).isTrue()
         assertThat(v3.capabilities).doesNotContain(OpenLink.CAPABILITY_ELEVATION)
         assertThat(core.allows(vitals, OpenLink.CAPABILITY_ELEVATION)).isFalse()
+        assertThat(v3.capabilities).doesNotContain(OpenLink.CAPABILITY_DYNAMICS)
+        assertThat(core.allows(vitals, OpenLink.CAPABILITY_DYNAMICS)).isFalse()
 
         val v4 = core.hello(vitals, OpenLinkHello(protocolVersion = 4, requestedCapabilities = all.requestedCapabilities))
         assertThat(v4.capabilities).contains(OpenLink.CAPABILITY_ELEVATION)
         assertThat(core.allows(vitals, OpenLink.CAPABILITY_ELEVATION)).isTrue()
+        assertThat(v4.capabilities).contains(OpenLink.CAPABILITY_DYNAMICS)
+        assertThat(core.allows(vitals, OpenLink.CAPABILITY_DYNAMICS)).isTrue()
     }
 
     @Test
