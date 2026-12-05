@@ -341,6 +341,7 @@ What keeps the capability from becoming a way to carry anything:
 | `goal.water_ml` | 1 | 100 to 10 000 | daily water, ml |
 | `zones.lower_bpm` | 5 | 30 to 250, rising | the user's own lowest bpm of zones 1 to 5 |
 | `units.system` | 1 | 0 to 2 | how the apps show a measurement: 0 as the phone's region measures, 1 metric, 2 imperial |
+| `water.quick_sizes_ml` | 3 | 1 to 5 000 | the three drink sizes the user adds with one press, ml, in the order a watch lists them; two may be the same |
 
 ### Delegated recording (version 2)
 

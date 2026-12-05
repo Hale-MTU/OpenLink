@@ -8,6 +8,7 @@ import tech.mmarca.openlink.OpenLinkSettingKeys.UNITS_BY_REGION
 import tech.mmarca.openlink.OpenLinkSettingKeys.UNITS_IMPERIAL
 import tech.mmarca.openlink.OpenLinkSettingKeys.UNITS_METRIC
 import tech.mmarca.openlink.OpenLinkSettingKeys.UNITS_SYSTEM
+import tech.mmarca.openlink.OpenLinkSettingKeys.WATER_QUICK_SIZES_ML
 import tech.mmarca.openlink.OpenLinkSettingKeys.ZONES_LOWER_BPM
 
 class OpenLinkSettingsTest {
@@ -56,6 +57,15 @@ class OpenLinkSettingsTest {
         }
         assertThat(of(UNITS_SYSTEM.name to OpenLinkSetting(3.0, now)).valid(now).isEmpty).isTrue()
         assertThat(of(UNITS_SYSTEM.name to OpenLinkSetting(1.5, now)).valid(now).isEmpty).isTrue()
+    }
+
+    @Test
+    fun `the quick drink sizes are three, in any order, and two may be the same`() {
+        val sizes = listOf(500.0, 300.0, 300.0)
+        assertThat(of(WATER_QUICK_SIZES_ML.name to OpenLinkSetting(sizes, now)).valid(now).numbers(WATER_QUICK_SIZES_ML)).isEqualTo(sizes)
+        assertThat(of(WATER_QUICK_SIZES_ML.name to OpenLinkSetting(listOf(250.0, 500.0), now)).valid(now).isEmpty).isTrue()
+        assertThat(of(WATER_QUICK_SIZES_ML.name to OpenLinkSetting(listOf(250.0, 500.0, 0.0), now)).valid(now).isEmpty).isTrue()
+        assertThat(of(WATER_QUICK_SIZES_ML.name to OpenLinkSetting(listOf(250.0, 500.0, 5_001.0), now)).valid(now).isEmpty).isTrue()
     }
 
     @Test

@@ -73,6 +73,12 @@ object OpenLinkSettingKeys {
     /** [UNITS_SYSTEM]: imperial. */
     const val UNITS_IMPERIAL = 2.0
 
+    /**
+     * The three drink sizes the user adds with one press, in the order a watch lists them. In
+     * milliliters whatever the units shown; two may be the same size.
+     */
+    val WATER_QUICK_SIZES_ML = OpenLinkSettingKey("water.quick_sizes_ml", 3, 1.0, 5_000.0, integer = true)
+
     val ALL: Map<String, OpenLinkSettingKey> = listOf(
         GOAL_STEPS,
         GOAL_ACTIVE_CALORIES_KCAL,
@@ -83,6 +89,7 @@ object OpenLinkSettingKeys {
         GOAL_WATER_ML,
         ZONES_LOWER_BPM,
         UNITS_SYSTEM,
+        WATER_QUICK_SIZES_ML,
     ).associateBy { it.name }
 }
 
