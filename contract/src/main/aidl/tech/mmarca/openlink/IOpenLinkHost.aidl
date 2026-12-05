@@ -8,6 +8,7 @@ import tech.mmarca.openlink.OpenLinkDevice;
 import tech.mmarca.openlink.OpenLinkRecordingRequest;
 import tech.mmarca.openlink.OpenLinkLiveSubscription;
 import tech.mmarca.openlink.OpenLinkSettings;
+import tech.mmarca.openlink.OpenLinkElevationTiles;
 
 /**
  * The host's side of the channel. The caller's identity comes from the binder, never from
@@ -49,4 +50,12 @@ interface IOpenLinkHost {
      */
     oneway void setSettings(in OpenLinkSettings settings);
     OpenLinkSettings getSettings();
+
+    // elevation, version 4. Appended last so the transaction codes of versions 1 to 3 stay.
+    /**
+     * Every elevation tile the caller holds, a descriptor on the ones it hands over now. The
+     * host copies those, keeps the ones it already holds, drops the ones not named, and answers
+     * with onElevationTilesChanged: the tiles it then holds.
+     */
+    oneway void setElevationTiles(in OpenLinkElevationTiles tiles);
 }

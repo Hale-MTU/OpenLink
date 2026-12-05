@@ -1,5 +1,6 @@
 package tech.mmarca.openlink.client
 
+import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,8 @@ import tech.mmarca.openlink.IOpenLinkListener
 import tech.mmarca.openlink.OpenLink
 import tech.mmarca.openlink.OpenLinkDataWritten
 import tech.mmarca.openlink.OpenLinkDevice
+import tech.mmarca.openlink.OpenLinkElevationTile
+import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkHello
 import tech.mmarca.openlink.OpenLinkLiveBatch
 import tech.mmarca.openlink.OpenLinkLiveSubscription
@@ -95,6 +98,14 @@ class OpenLinkClientCore(
      */
     val hostSettings: StateFlow<OpenLinkSettings> = _hostSettings.asStateFlow()
 
+    private val _hostElevationTiles = MutableStateFlow<List<OpenLinkElevationTile>?>(null)
+
+    /**
+     * The elevation tiles the host holds, as it last said (version 4, capability elevation).
+     * Null until it has said: without the capability, on an older host, or before its answer.
+     */
+    val hostElevationTiles: StateFlow<List<OpenLinkElevationTile>?> = _hostElevationTiles.asStateFlow()
+
     private val _recordingStates = MutableSharedFlow<OpenLinkRecordingState>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /**
      * The states of the app's recording sessions, as the host reports them, and the failures the
@@ -121,6 +132,13 @@ class OpenLinkClientCore(
 
     /** Settings the app changed that the host has not taken yet; the newer per key wins. */
     private var pendingSettings = OpenLinkSettings.EMPTY
+
+    /** The elevation tiles the app shares. Null: it never said, so the host is told nothing. */
+    private var sharedTiles: List<OpenLinkElevationTile>? = null
+    private var openTile: (OpenLinkElevationTile) -> ParcelFileDescriptor? = { null }
+
+    /** The tiles offered to the host on this connection: one it did not keep is not offered again. */
+    private val offeredTiles = mutableSetOf<OpenLinkElevationTile>()
 
     /** Where a recording session stands with the host. */
     private enum class Phase {
@@ -173,6 +191,7 @@ class OpenLinkClientCore(
         _status.value = if (installed) OpenLinkStatus.Unreachable else OpenLinkStatus.HostMissing
         _devices.value = emptyList()
         _hostSettings.value = OpenLinkSettings.EMPTY
+        _hostElevationTiles.value = null
     }
 
     /** The host package is there, but its key is neither known nor approved: stay away from it. */
@@ -184,6 +203,7 @@ class OpenLinkClientCore(
         _devices.value = emptyList()
         _hostProfile.value = null
         _hostSettings.value = OpenLinkSettings.EMPTY
+        _hostElevationTiles.value = null
     }
 
     fun onStopped() {
@@ -193,6 +213,7 @@ class OpenLinkClientCore(
         _status.value = OpenLinkStatus.Stopped
         _devices.value = emptyList()
         _hostSettings.value = OpenLinkSettings.EMPTY
+        _hostElevationTiles.value = null
     }
 
     /** The binding broke; keep the wishes for the next connection. */
@@ -226,6 +247,26 @@ class OpenLinkClientCore(
         // The app's later call wins a tie: it is the user's last choice.
         pendingSettings = settings.checked().merge(pendingSettings)
         flushSettings()
+    }
+
+    /**
+     * Shares the app's elevation tiles with the host (version 4, capability elevation): [tiles]
+     * is every tile the app holds, without descriptors, and replaces what it said before; empty
+     * means it holds none, and the host drops the ones it kept. The host is told now if allowed,
+     * else when it next allows it, and again on every connection.
+     *
+     * The host answers with the tiles it holds, and the ones it lacks are handed over a few at
+     * a time: [open] opens one for reading (null if it is gone) and is called from the client's
+     * own thread; the library closes what it opened once the call is made.
+     */
+    fun setElevationTiles(tiles: List<OpenLinkElevationTile>, open: (OpenLinkElevationTile) -> ParcelFileDescriptor?) {
+        val named = OpenLinkElevationTiles(tiles).withoutDescriptors()
+        val valid = named.valid()
+        val dropped = named.tiles.size - valid.tiles.size
+        if (dropped > 0) log("dropped $dropped elevation tiles")
+        sharedTiles = valid.tiles
+        openTile = open
+        sendElevationTiles(always = true)
     }
 
     fun requestSync(deviceId: String) {
@@ -338,6 +379,17 @@ class OpenLinkClientCore(
         } else {
             _hostSettings.value = OpenLinkSettings.EMPTY
         }
+        // The host grants elevation only to a pair that speaks version 4. What the app shares is said
+        // when the grant is newly there; the host's answer says which files it still lacks.
+        if (state.has(OpenLink.CAPABILITY_ELEVATION)) {
+            if (before?.has(OpenLink.CAPABILITY_ELEVATION) != true) {
+                _hostElevationTiles.value = null
+                offeredTiles.clear()
+                sendElevationTiles(always = true)
+            }
+        } else {
+            _hostElevationTiles.value = null
+        }
         // Replay what the app holds whenever the capability is newly there: after a reconnect
         // (before is null) or a grant. The host ignores a session it already has.
         // Without the capability the host has ended every session of this app: no stop is owed,
@@ -415,6 +467,36 @@ class OpenLinkClientCore(
         pendingSettings = OpenLinkSettings.EMPTY
     }
 
+    /**
+     * Tells the host every tile the app shares, with the files of up to
+     * [OpenLinkElevationTiles.MAX_DESCRIPTORS] tiles the host lacks. Before the host has said
+     * what it holds, no file goes: its answer comes first. With [always] false the call is made
+     * only when there is a file to hand over, which is what ends the exchange.
+     */
+    private fun sendElevationTiles(always: Boolean) {
+        val shared = sharedTiles ?: return
+        if (!granted(OpenLink.CAPABILITY_ELEVATION)) return
+        val host = host ?: return
+        val held = _hostElevationTiles.value
+        val lacking = if (held == null) {
+            emptyList()
+        } else {
+            shared.filter { tile -> tile !in offeredTiles && held.none(tile::sameFileAs) }.take(OpenLinkElevationTiles.MAX_DESCRIPTORS)
+        }
+        if (!always && lacking.isEmpty()) return
+        // Also one that does not open: asking again on this connection would not open it either.
+        offeredTiles += lacking
+        val opened = lacking.mapNotNull { tile -> runCatching { openTile(tile) }.getOrNull()?.let { tile to it } }.toMap()
+        if (opened.size < lacking.size) log("${lacking.size - opened.size} elevation tiles did not open")
+        val message = OpenLinkElevationTiles(shared.map { tile -> opened[tile]?.let { tile.copy(descriptor = it) } ?: tile })
+        try {
+            host.setElevationTiles(message)
+        } finally {
+            // The binder sent its own copy of each descriptor.
+            message.closeDescriptors()
+        }
+    }
+
     private fun List<OpenLinkDevice>.real(): List<OpenLinkDevice> = filter { it.id.isNotEmpty() }
 
     /** The listener's callbacks, forwarded by the binder side's stub. */
@@ -432,6 +514,15 @@ class OpenLinkClientCore(
         fun onSettingsChanged(settings: OpenLinkSettings) {
             // All of the host's settings, as it holds them: they replace what came before.
             if (granted(OpenLink.CAPABILITY_SETTINGS)) _hostSettings.value = settings.checked()
+        }
+
+        fun onElevationTilesChanged(tiles: OpenLinkElevationTiles) {
+            // A host sends no file; one that did is not left holding this app's descriptors.
+            tiles.closeDescriptors()
+            if (!granted(OpenLink.CAPABILITY_ELEVATION)) return
+            // All the tiles the host holds: they replace what it said before, and say what to hand over next.
+            _hostElevationTiles.value = tiles.withoutDescriptors().valid().tiles
+            sendElevationTiles(always = false)
         }
 
         fun onDevicesChanged(devices: List<OpenLinkDevice>) {

@@ -4,7 +4,8 @@ The control channel between [OpenVitals](https://github.com/OpenVitals-MTU/andro
 [OpenWatch](https://github.com/OpenVitals-MTU/OpenWatch). Health data travels through Health
 Connect; OpenLink carries what Health Connect cannot: the body profile, the state of the
 paired watches and scale with a "sync now", a request to keep a wearable streaming while the
-phone records an activity, and the live heart rate it streams.
+phone records an activity, the live heart rate it streams, and the elevation tiles OpenVitals
+holds, which OpenWatch corrects a watch's altitudes with.
 
 It is an Android IPC contract: a bound service with an AIDL interface, a trust store on the
 host side and a consent screen. No network, no account, no server. The protocol, the trust

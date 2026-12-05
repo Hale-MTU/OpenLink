@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Build
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,8 @@ import tech.mmarca.openlink.IOpenLinkListener
 import tech.mmarca.openlink.OpenLink
 import tech.mmarca.openlink.OpenLinkDataWritten
 import tech.mmarca.openlink.OpenLinkDevice
+import tech.mmarca.openlink.OpenLinkElevationTile
+import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkLiveBatch
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
@@ -76,6 +79,9 @@ class OpenLinkClient(
     val profileExchangedAtMillis: StateFlow<Long> = core.profileExchangedAtMillis
     val hostSettings: StateFlow<OpenLinkSettings> = core.hostSettings
 
+    /** The elevation tiles the host holds, as it last said; null until it has (see the core). */
+    val hostElevationTiles: StateFlow<List<OpenLinkElevationTile>?> = core.hostElevationTiles
+
     private val listener = object : IOpenLinkListener.Stub() {
         override fun onStateChanged(state: OpenLinkState?) = post { core.events.onStateChanged(state ?: return@post) }
         override fun onProfileChanged(profile: OpenLinkProfile?) = post { core.events.onProfileChanged(profile ?: return@post) }
@@ -84,6 +90,8 @@ class OpenLinkClient(
         override fun onLiveSamples(batch: OpenLinkLiveBatch?) = post { core.events.onLiveSamples(batch ?: return@post) }
         override fun onDataWritten(written: OpenLinkDataWritten?) = post { core.events.onDataWritten(written ?: return@post) }
         override fun onSettingsChanged(settings: OpenLinkSettings?) = post { core.events.onSettingsChanged(settings ?: return@post) }
+        // The answer may hand the next files to the host: a call into it, which may find it gone.
+        override fun onElevationTilesChanged(tiles: OpenLinkElevationTiles?) = call { core.events.onElevationTilesChanged(tiles ?: return@call) }
     }
 
     /** Whether the host app is installed and exports a service this client may bind. */
@@ -174,6 +182,13 @@ class OpenLinkClient(
 
     fun setProfile(profile: OpenLinkProfile) = call { core.setProfile(profile) }
     fun setSettings(settings: OpenLinkSettings) = call { core.setSettings(settings) }
+
+    /**
+     * Shares the app's elevation tiles with the host: every tile it holds, and how to open one
+     * for reading. See [OpenLinkClientCore.setElevationTiles].
+     */
+    fun setElevationTiles(tiles: List<OpenLinkElevationTile>, open: (OpenLinkElevationTile) -> ParcelFileDescriptor?) =
+        call { core.setElevationTiles(tiles, open) }
     fun requestSync(deviceId: String) = call { core.requestSync(deviceId) }
     fun startRecording(request: OpenLinkRecordingRequest) = call { core.startRecording(request) }
     fun stopRecording(sessionId: String) = call { core.stopRecording(sessionId) }

@@ -3,7 +3,7 @@ package tech.mmarca.openlink
 /** The constants both sides of the channel agree on. See docs/spec.md. */
 object OpenLink {
     /** The protocol this library speaks. Both sides send theirs in hello and use the lower. */
-    const val PROTOCOL_VERSION: Int = 3
+    const val PROTOCOL_VERSION: Int = 4
 
     /** The intent action a host's service answers to; the client also names the host's package. */
     const val ACTION_HOST: String = "tech.mmarca.openlink.action.HOST"
@@ -23,11 +23,24 @@ object OpenLink {
     /** The first protocol version that carries [CAPABILITY_SETTINGS]. */
     const val SETTINGS_VERSION: Int = 3
 
-    val ALL_CAPABILITIES: Set<String> =
-        setOf(CAPABILITY_PROFILE, CAPABILITY_DEVICES, CAPABILITY_RECORDING, CAPABILITY_LIVE, CAPABILITY_SETTINGS)
+    /** Version 4: the client's elevation tiles ([OpenLinkElevationTiles]), handed to the host. */
+    const val CAPABILITY_ELEVATION: String = "elevation"
+
+    /** The first protocol version that carries [CAPABILITY_ELEVATION]. */
+    const val ELEVATION_VERSION: Int = 4
+
+    val ALL_CAPABILITIES: Set<String> = setOf(
+        CAPABILITY_PROFILE,
+        CAPABILITY_DEVICES,
+        CAPABILITY_RECORDING,
+        CAPABILITY_LIVE,
+        CAPABILITY_SETTINGS,
+        CAPABILITY_ELEVATION,
+    )
 
     /** The first protocol version that carries a capability; one not named here is in version 1. */
-    val CAPABILITY_SINCE: Map<String, Int> = mapOf(CAPABILITY_SETTINGS to SETTINGS_VERSION)
+    val CAPABILITY_SINCE: Map<String, Int> =
+        mapOf(CAPABILITY_SETTINGS to SETTINGS_VERSION, CAPABILITY_ELEVATION to ELEVATION_VERSION)
 
     /** The part of [capabilities] that a pair speaking [version] may use. */
     fun usableAt(capabilities: Set<String>, version: Int): Set<String> =

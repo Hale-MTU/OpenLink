@@ -1,6 +1,7 @@
 package tech.mmarca.openlink.client
 
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -13,6 +14,8 @@ import tech.mmarca.openlink.OpenLink
 import tech.mmarca.openlink.OpenLinkConnection
 import tech.mmarca.openlink.OpenLinkDevice
 import tech.mmarca.openlink.OpenLinkDeviceKind
+import tech.mmarca.openlink.OpenLinkElevationTile
+import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkHello
 import tech.mmarca.openlink.OpenLinkIntegration
 import tech.mmarca.openlink.OpenLinkLiveBatch
@@ -60,7 +63,23 @@ class OpenLinkClientCoreTest {
         var sentSettings: OpenLinkSettings? = null
         override fun setSettings(settings: OpenLinkSettings?) { sentSettings = settings; calls += "setSettings:${settings?.entries?.keys?.sorted()}" }
         override fun getSettings(): OpenLinkSettings = hostSettings
+        /** Each set of tiles sent, and which of its tiles came with a file, as the call saw them. */
+        val sentTiles = mutableListOf<List<OpenLinkElevationTile>>()
+        val sentFiles = mutableListOf<List<OpenLinkElevationTile>>()
+        override fun setElevationTiles(tiles: OpenLinkElevationTiles?) {
+            if (dies) throw android.os.DeadObjectException()
+            sentTiles += tiles!!.withoutDescriptors().tiles
+            sentFiles += tiles.tiles.filter { it.descriptor != null }.map { it.withoutDescriptor() }
+        }
         override fun asBinder(): IBinder? = null
+    }
+
+    /** A descriptor that only remembers whether it was closed: the JVM has no real one. */
+    private class FakeDescriptor : ParcelFileDescriptor(null as ParcelFileDescriptor?) {
+        var closed = false
+        override fun close() {
+            closed = true
+        }
     }
 
     private object NoListener : IOpenLinkListener {
@@ -71,6 +90,7 @@ class OpenLinkClientCoreTest {
         override fun onLiveSamples(batch: OpenLinkLiveBatch?) = Unit
         override fun onDataWritten(written: tech.mmarca.openlink.OpenLinkDataWritten?) = Unit
         override fun onSettingsChanged(settings: OpenLinkSettings?) = Unit
+        override fun onElevationTilesChanged(tiles: OpenLinkElevationTiles?) = Unit
         override fun asBinder(): IBinder? = null
     }
 
@@ -759,5 +779,149 @@ class OpenLinkClientCoreTest {
 
         assertThat(seen).containsExactly(end)
         job.cancel()
+    }
+
+    // --- elevation tiles (version 4)
+
+    private fun tile(longitude: Int, at: Long = 1_800_000_000_000L) =
+        OpenLinkElevationTile(45, longitude, OpenLinkElevationTile.SIZE_THREE_ARC_SECONDS, at)
+
+    private val opened = mutableListOf<FakeDescriptor>()
+    private val open: (OpenLinkElevationTile) -> ParcelFileDescriptor? = { FakeDescriptor().also { opened += it } }
+
+    @Test
+    fun `the tiles are named first, and the files the host lacks follow its answer`() {
+        val host = FakeHost(trusted)
+        core.setElevationTiles(listOf(tile(7), tile(8)), open)
+
+        core.onConnected(host, NoListener)
+
+        assertThat(host.sentTiles).containsExactly(listOf(tile(7), tile(8)))
+        assertThat(host.sentFiles).containsExactly(emptyList<OpenLinkElevationTile>())
+
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(listOf(tile(7))))
+
+        assertThat(host.sentTiles.last()).containsExactly(tile(7), tile(8))
+        assertThat(host.sentFiles.last()).containsExactly(tile(8))
+        assertThat(opened.single().closed).isTrue()
+        assertThat(core.hostElevationTiles.value).containsExactly(tile(7))
+    }
+
+    @Test
+    fun `nothing more is sent once the host holds every tile`() {
+        val host = FakeHost(trusted)
+        core.setElevationTiles(listOf(tile(7)), open)
+        core.onConnected(host, NoListener)
+
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(listOf(tile(7, at = 1_800_000_000_400L))))
+
+        assertThat(host.sentTiles).hasSize(1)
+        assertThat(opened).isEmpty()
+    }
+
+    @Test
+    fun `the files go a few at a time, each answer bringing the next`() {
+        val host = FakeHost(trusted)
+        val shared = (0 until OpenLinkElevationTiles.MAX_DESCRIPTORS + 1).map(::tile)
+        core.setElevationTiles(shared, open)
+        core.onConnected(host, NoListener)
+
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles.EMPTY)
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(shared.take(OpenLinkElevationTiles.MAX_DESCRIPTORS)))
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(shared))
+
+        assertThat(host.sentFiles).containsExactly(
+            emptyList<OpenLinkElevationTile>(),
+            shared.take(OpenLinkElevationTiles.MAX_DESCRIPTORS),
+            shared.takeLast(1),
+        ).inOrder()
+        assertThat(opened.all { it.closed }).isTrue()
+    }
+
+    @Test
+    fun `a tile the host did not keep is not offered again on the same connection, but is on the next`() {
+        val host = FakeHost(trusted)
+        core.setElevationTiles(listOf(tile(7)), open)
+        core.onConnected(host, NoListener)
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles.EMPTY)
+
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles.EMPTY)
+
+        assertThat(host.sentFiles).containsExactly(emptyList<OpenLinkElevationTile>(), listOf(tile(7))).inOrder()
+
+        core.onDisconnected()
+        val again = FakeHost(trusted)
+        core.onConnected(again, NoListener)
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles.EMPTY)
+
+        assertThat(again.sentFiles).containsExactly(emptyList<OpenLinkElevationTile>(), listOf(tile(7))).inOrder()
+    }
+
+    @Test
+    fun `a tile that does not open is named without a file, and counted`() {
+        val log = mutableListOf<String>()
+        val logged = OpenLinkClientCore(OpenLink.ALL_CAPABILITIES, "2.19.0", clock = { now }, log = { log += it })
+        val host = FakeHost(trusted)
+        logged.setElevationTiles(listOf(tile(7))) { null }
+        logged.onConnected(host, NoListener)
+
+        logged.events.onElevationTilesChanged(OpenLinkElevationTiles.EMPTY)
+
+        assertThat(host.sentFiles.last()).isEmpty()
+        assertThat(log).containsExactly("1 elevation tiles did not open")
+    }
+
+    @Test
+    fun `a change of the set is said at once, and none is said as an empty set`() {
+        val host = FakeHost(trusted)
+        core.setElevationTiles(listOf(tile(7)), open)
+        core.onConnected(host, NoListener)
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(listOf(tile(7))))
+
+        core.setElevationTiles(listOf(tile(7), tile(8)), open)
+        core.setElevationTiles(emptyList(), open)
+
+        assertThat(host.sentTiles.takeLast(2)).containsExactly(listOf(tile(7), tile(8)), emptyList<OpenLinkElevationTile>()).inOrder()
+        assertThat(host.sentFiles.takeLast(2)).containsExactly(listOf(tile(8)), emptyList<OpenLinkElevationTile>()).inOrder()
+    }
+
+    @Test
+    fun `an app that never shared tiles tells the host nothing`() {
+        val host = FakeHost(trusted)
+
+        core.onConnected(host, NoListener)
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(listOf(tile(7))))
+
+        assertThat(host.sentTiles).isEmpty()
+        assertThat(core.hostElevationTiles.value).containsExactly(tile(7))
+    }
+
+    @Test
+    fun `without the capability no tile is named and the host's are not known`() {
+        val v3 = trusted.copy(protocolVersion = 3, grantedCapabilities = OpenLink.ALL_CAPABILITIES - OpenLink.CAPABILITY_ELEVATION)
+        val host = FakeHost(v3)
+        core.setElevationTiles(listOf(tile(7)), open)
+
+        core.onConnected(host, NoListener)
+        core.events.onElevationTilesChanged(OpenLinkElevationTiles(listOf(tile(7))))
+
+        assertThat(host.sentTiles).isEmpty()
+        assertThat(core.hostElevationTiles.value).isNull()
+
+        core.events.onStateChanged(trusted)
+
+        assertThat(host.sentTiles).containsExactly(listOf(tile(7)))
+    }
+
+    @Test
+    fun `the files opened for a host that died are closed`() {
+        val host = FakeHost(trusted)
+        core.setElevationTiles(listOf(tile(7)), open)
+        core.onConnected(host, NoListener)
+        host.dies = true
+
+        runCatching { core.events.onElevationTilesChanged(OpenLinkElevationTiles.EMPTY) }
+
+        assertThat(opened.single().closed).isTrue()
     }
 }

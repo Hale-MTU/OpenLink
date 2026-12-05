@@ -1,6 +1,7 @@
 package tech.mmarca.openlink.host
 
 import tech.mmarca.openlink.OpenLinkDevice
+import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingRequest
@@ -63,4 +64,22 @@ interface OpenLinkHostCapabilities {
      * [settings] as they are.
      */
     fun setSettings(caller: OpenLinkCaller, settings: OpenLinkSettings) = Unit
+
+    // elevation, version 4. A host that keeps no tiles leaves both as they are.
+    /** The elevation tiles the host holds, from memory. The library sends them without descriptors. */
+    fun elevationTiles(): OpenLinkElevationTiles = OpenLinkElevationTiles.EMPTY
+
+    /**
+     * Every tile the caller holds, already checked ([OpenLinkElevationTiles.valid]); empty when
+     * it holds none. The descriptors are the host app's from here: off the binder thread it
+     * copies each tile that carries one, closes every descriptor, keeps the tiles it already
+     * holds that are named without one, deletes the ones not named, and then calls
+     * [OpenLinkHost.publishElevationTiles] with what it holds, even when nothing changed: that
+     * publish is the caller's answer, and tells it which tiles to hand over next. The host holds
+     * one set, the last caller's. If this throws, the library closes the descriptors and
+     * answers with [elevationTiles] as they are.
+     *
+     * By default nothing is kept: the descriptors are closed and no answer goes out.
+     */
+    fun setElevationTiles(caller: OpenLinkCaller, tiles: OpenLinkElevationTiles) = tiles.closeDescriptors()
 }

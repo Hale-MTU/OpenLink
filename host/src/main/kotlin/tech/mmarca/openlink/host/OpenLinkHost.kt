@@ -16,6 +16,7 @@ import tech.mmarca.openlink.IOpenLinkListener
 import tech.mmarca.openlink.OpenLink
 import tech.mmarca.openlink.OpenLinkDataWritten
 import tech.mmarca.openlink.OpenLinkDevice
+import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkHello
 import tech.mmarca.openlink.OpenLinkLiveBatch
 import tech.mmarca.openlink.OpenLinkLiveSubscription
@@ -213,6 +214,21 @@ class OpenLinkHost(
 
         override fun getSettings(): OpenLinkSettings =
             gatedValue(OpenLink.CAPABILITY_SETTINGS, OpenLinkSettings.EMPTY) { heldSettings() }
+
+        override fun setElevationTiles(tiles: OpenLinkElevationTiles?) {
+            val received = tiles ?: OpenLinkElevationTiles.EMPTY
+            var taken = false
+            gated(OpenLink.CAPABILITY_ELEVATION) { caller ->
+                taken = true
+                // The host app answers by publishing once it holds the tiles. When it threw, the library answers.
+                val answerHere = handOverElevationTiles(received, { Log.i(TAG, it) }) { capabilities.setElevationTiles(caller, it) }
+                if (answerHere) {
+                    broadcastTo(caller.packageName, OpenLink.CAPABILITY_ELEVATION) { listener, _ -> listener.onElevationTilesChanged(heldElevationTiles()) }
+                }
+            }
+            // A caller without the capability handed over files nobody will read.
+            if (!taken) received.closeDescriptors()
+        }
     }
 
     // --- events the host app publishes
@@ -231,6 +247,19 @@ class OpenLinkHost(
     }
 
     private fun heldSettings(): OpenLinkSettings = capabilities.settings().valid(System.currentTimeMillis())
+
+    /**
+     * The elevation tiles the host holds (version 4), all of them, to every client trusted with
+     * elevation: after every change, and after every
+     * [OpenLinkHostCapabilities.setElevationTiles], whether it changed anything or not, since
+     * that is the caller's answer. Only valid ones leave the host, and no descriptor.
+     */
+    fun publishElevationTiles(tiles: OpenLinkElevationTiles) {
+        val held = tiles.withoutDescriptors().valid()
+        broadcast(OpenLink.CAPABILITY_ELEVATION) { it.onElevationTilesChanged(held) }
+    }
+
+    private fun heldElevationTiles(): OpenLinkElevationTiles = capabilities.elevationTiles().withoutDescriptors().valid()
 
     fun publishDevices(devices: List<OpenLinkDevice>) =
         broadcast(OpenLink.CAPABILITY_DEVICES) { it.onDevicesChanged(devices) }

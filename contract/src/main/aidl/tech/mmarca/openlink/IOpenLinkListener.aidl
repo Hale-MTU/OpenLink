@@ -7,6 +7,7 @@ import tech.mmarca.openlink.OpenLinkRecordingState;
 import tech.mmarca.openlink.OpenLinkLiveBatch;
 import tech.mmarca.openlink.OpenLinkDataWritten;
 import tech.mmarca.openlink.OpenLinkSettings;
+import tech.mmarca.openlink.OpenLinkElevationTiles;
 
 /**
  * What a host tells a bound client. Every method is oneway: the host never waits on a
@@ -35,4 +36,11 @@ oneway interface IOpenLinkListener {
      * changed, and as the answer to the caller's setSettings.
      */
     void onSettingsChanged(in OpenLinkSettings settings);
+
+    // version 4. Appended last; the host sends it only to a client that negotiated version 4.
+    /**
+     * The elevation tiles the host holds, all of them, without descriptors (capability
+     * elevation): when they changed, and as the answer to the caller's setElevationTiles.
+     */
+    void onElevationTilesChanged(in OpenLinkElevationTiles tiles);
 }

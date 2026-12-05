@@ -1,9 +1,9 @@
 # OpenLink: the control channel between OpenVitals and OpenWatch
 
-Version 3, draft. Health data travels through Health Connect. OpenLink carries what Health
+Version 4, draft. Health data travels through Health Connect. OpenLink carries what Health
 Connect cannot: a body profile, the user's goals and limits, the state of paired devices, a
-request to start or stop a recording on a wearable, and the live samples a recording needs
-while it runs. It is an
+request to start or stop a recording on a wearable, the live samples a recording needs
+while it runs, and the elevation tiles one app holds that the other corrects altitudes with. It is an
 Android IPC contract: a bound service with an AIDL interface, a trust store on the host, and
 a consent screen. No network, no account, no server.
 
@@ -94,7 +94,7 @@ The host keeps, per client package, a record:
 | `packageName` | the client |
 | `signerSha256` | the signing certificate the trust was given to |
 | `state` | `PENDING`, `TRUSTED`, `BLOCKED` |
-| `capabilities` | the granted subset of `profile`, `devices`, `recording`, `live`, `settings` |
+| `capabilities` | the granted subset of `profile`, `devices`, `recording`, `live`, `settings`, `elevation` |
 | `updatedAt` | when the trust last changed |
 | `lastSeenAt` | when the client last said hello or went away |
 | `profileReceivedAt` | when the host last took a body profile from it |
@@ -142,6 +142,7 @@ The consent screen names each capability in plain words:
 | `recording` | "Start and stop a recording on your watch when it records an activity" |
 | `live` | "Receive heart rate, cadence and power from your watch while it records" |
 | `settings` | "Share your goals, limits and display choices with OpenWatch, both ways" |
+| `elevation` | "Give OpenWatch a copy of its elevation tiles, to correct the altitude a watch recorded" |
 
 ### What the host shows
 
@@ -176,6 +177,8 @@ interface IOpenLinkHost {
     // settings, version 3 (appended last)
     oneway void setSettings(in OpenLinkSettings settings);
     OpenLinkSettings getSettings();
+    // elevation, version 4 (appended last)
+    oneway void setElevationTiles(in OpenLinkElevationTiles tiles);
 }
 
 oneway interface IOpenLinkListener {
@@ -188,6 +191,8 @@ oneway interface IOpenLinkListener {
     void onDataWritten(in OpenLinkDataWritten written);                // capability devices
     // version 3 (appended last), sent only to a client that negotiated version 3
     void onSettingsChanged(in OpenLinkSettings settings);              // capability settings
+    // version 4 (appended last), sent only to a client that negotiated version 4
+    void onElevationTilesChanged(in OpenLinkElevationTiles tiles);     // capability elevation
 }
 ```
 
@@ -220,7 +225,9 @@ so an old client never crashes against a stricter host.
 
 ### Versioning
 
-`protocolVersion` is an integer, 3 in this version. Version 3 adds the `settings` capability,
+`protocolVersion` is an integer, 4 in this version. Version 4 adds the `elevation` capability,
+`setElevationTiles` and `onElevationTilesChanged` (see Elevation tiles below); a side that
+negotiated an older version hands over and holds no tiles. Version 3 adds the `settings` capability,
 `setSettings`, `getSettings` and `onSettingsChanged` (see Settings below); a side that
 negotiated an older version sends and accepts no settings. Version 2 adds `RECORD` mode, the `PAUSED`
 phase, `pauseRecording` and `resumeRecording`, the workout summary, `onDataWritten`, and the
@@ -241,6 +248,9 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
   writer wins; each side keeps the time of its last change and ignores an older copy.
 - `OpenLinkSettings` (version 3): settings by key, each with its numbers and `updatedAtMillis`;
   see Settings.
+- `OpenLinkElevationTiles` (version 4): a set of tiles, each with `latitude` and `longitude` (the
+  south-west corner of its one-degree cell), `sizeBytes`, `modifiedAtMillis` and, on a tile a
+  client hands over, `descriptor`; see Elevation tiles.
 - `OpenLinkDevice`: `id`, `displayName`, `kind` (`WATCH`, `BIKE_COMPUTER`, `SCALE` so far),
   `integration` (`GARMIN`, `WEAROS`, `XIAOMI` so far), `connection` (`CONNECTED`, `DISCONNECTED`,
   `UNKNOWN`), `batteryPercent`, `batteryUpdatedAtMillis`, `lastSyncedAtMillis`, `syncing`,
@@ -343,6 +353,62 @@ What keeps the capability from becoming a way to carry anything:
 | `units.system` | 1 | 0 to 2 | how the apps show a measurement: 0 as the phone's region measures, 1 metric, 2 imperial |
 | `water.quick_sizes_ml` | 3 | 1 to 5 000 | the three drink sizes the user adds with one press, ml, in the order a watch lists them; two may be the same |
 
+### Elevation tiles (version 4)
+
+A recorded altitude drifts with the weather or is noisy GPS; an app that holds elevation tiles
+replaces it with the terrain's height. The user imports those tiles into one app. The
+`elevation` capability hands them to the host, so the host corrects what it writes with the same
+tiles and the user does not import them twice. They go one way, from the client to the host.
+
+A tile is an SRTM `.hgt` file: a grid of heights over a one-degree cell, big-endian signed 16-bit
+samples, 3601 x 3601 of them (1 arc-second, 25 934 402 bytes) or 1201 x 1201 (3 arc-second,
+2 884 802 bytes). It is named by its cell: `latitude` from -90 to 89 and `longitude` from -180
+to 179, the south-west corner, so 45 and 7 is the cell from 45 to 46 N and 7 to 8 E.
+`modifiedAtMillis` is when its holder got the file, and changes when the file is replaced. Two
+tiles are the same file when their cell and size agree and their times agree to the second,
+since a file system may keep a file's time no finer.
+
+`setElevationTiles` carries every tile the client holds; an empty set says it holds none. The
+host holds one set, the last client's:
+
+- a tile with a `descriptor` (a `ParcelFileDescriptor` open for reading) is copied, off the
+  binder thread, and kept with the time the client named;
+- a tile without one changes nothing: the host keeps what it holds of that cell, and the tile
+  is still missing if that is another file or none;
+- a tile the host holds of a cell the set does not name is deleted.
+
+A host may leave an empty set from a client that handed it no tiles without effect, so an app
+that holds none does not take away the tiles another app gave.
+
+The host then answers with `onElevationTilesChanged`: every tile it holds, without descriptors.
+It answers every `setElevationTiles`, also one that changed nothing, and sends the same when
+its tiles change for another reason. The answer goes to every client trusted with `elevation`.
+
+The client library drives the exchange from that answer. On every connection, and whenever the
+app changes what it shares, it names its tiles without a file. Each answer says what the host
+lacks, and the library names its tiles again with the files of up to 4 of those, until an answer
+lacks none. A tile is offered with its file once per connection: one the host did not keep (no
+room, a file that changed underneath) waits for the next connection. A host that already holds
+everything is asked for nothing but the first call.
+
+What keeps the capability from becoming a way to carry anything:
+
+- **One kind of file.** A tile's size is one of the two grids', its cell is on the globe and its
+  time is set, or it is dropped, by the library on both sides, and its descriptor closed. The
+  host reads the bytes only as heights.
+- **Bounded.** A set names at most 256 tiles and one cell once; a call hands over at most 4
+  files. The host stops reading a file at the size the tile named.
+- **Not health data.** A tile is public terrain data. The set of cells does say which regions
+  the user has tiles for, so it is under its own consent and never logged: logs count tiles.
+- **Its own consent.** `elevation` is a capability like the others: asked for in `hello()`, shown
+  on the consent screen, revocable. The host grants it only to a client that negotiated
+  version 4. A host should delete the tiles once the client that handed them over is no longer
+  trusted with the capability.
+- **The descriptors are closed.** The client library closes the ones it opened once the call is
+  made (the binder sent its own copies); the host app closes the ones it was handed; the
+  library closes the ones of a caller without the capability, of a dropped tile and of a call
+  the host app threw on.
+
 ### Delegated recording (version 2)
 
 In `RECORD` mode the wearable records the whole workout and the host saves it to Health Connect;
@@ -427,7 +493,8 @@ Version 1 hosts produce `HEART_RATE` (Garmin and Wear OS) and `STEPS` (Garmin). 
 and `POWER` are in the contract for a host that streams a bike sensor or a watch that
 broadcasts them.
 
-What the channel never carries: a Health Connect record, a route, a file, a name of a
+What the channel never carries: a Health Connect record, a route, a file other than an
+elevation tile, a name of a
 notification, free text in a setting, or anything that identifies a third person. Log lines on both sides count
 calls and name capabilities; they never log a value.
 
@@ -453,7 +520,8 @@ This repository holds:
   for (the profile to push, the sessions and subscriptions it holds), and exposes the state as
   flows: `HostMissing`, `HostUntrusted` (installed under a key neither known nor approved),
   `Unreachable` (installed, but the binding was refused), `Connecting`,
-  `Connected` with the host's decision, and the time a profile last crossed. The state machine is `OpenLinkClientCore`, tested without Android.
+  `Connected` with the host's decision, the time a profile last crossed, and the elevation tiles
+  the host holds. The state machine is `OpenLinkClientCore`, tested without Android.
 
 No Hilt, no Compose, no Health Connect, no network. The apps take it as a git submodule at
 `openlink/` and a Gradle composite build (`includeBuild("openlink")`), depending on
