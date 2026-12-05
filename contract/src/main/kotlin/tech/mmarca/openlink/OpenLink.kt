@@ -29,6 +29,12 @@ object OpenLink {
     /** The first protocol version that carries [CAPABILITY_ELEVATION]. */
     const val ELEVATION_VERSION: Int = 4
 
+    /** Version 4: each run's dynamics from the watch's motion sensors ([OpenLinkRunDynamics]), host to client. */
+    const val CAPABILITY_DYNAMICS: String = "dynamics"
+
+    /** The first protocol version that carries [CAPABILITY_DYNAMICS]. */
+    const val DYNAMICS_VERSION: Int = 4
+
     val ALL_CAPABILITIES: Set<String> = setOf(
         CAPABILITY_PROFILE,
         CAPABILITY_DEVICES,
@@ -36,11 +42,16 @@ object OpenLink {
         CAPABILITY_LIVE,
         CAPABILITY_SETTINGS,
         CAPABILITY_ELEVATION,
+        CAPABILITY_DYNAMICS,
     )
 
     /** The first protocol version that carries a capability; one not named here is in version 1. */
     val CAPABILITY_SINCE: Map<String, Int> =
-        mapOf(CAPABILITY_SETTINGS to SETTINGS_VERSION, CAPABILITY_ELEVATION to ELEVATION_VERSION)
+        mapOf(
+            CAPABILITY_SETTINGS to SETTINGS_VERSION,
+            CAPABILITY_ELEVATION to ELEVATION_VERSION,
+            CAPABILITY_DYNAMICS to DYNAMICS_VERSION,
+        )
 
     /** The part of [capabilities] that a pair speaking [version] may use. */
     fun usableAt(capabilities: Set<String>, version: Int): Set<String> =
