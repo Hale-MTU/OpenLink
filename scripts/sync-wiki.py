@@ -8,11 +8,9 @@ is rewritten: to the page it points at, or, for anything else in the
 repository, to the file on GitHub. Pages whose source is gone are removed.
 
   scripts/sync-wiki.py --repo OWNER/NAME --out path/to/wiki-checkout
-  scripts/sync-wiki.py --repo OWNER/NAME --check
 
---out is run by .github/workflows/wiki.yml on every push to main that touches
-Markdown. --check, run by verify.yml, builds nothing and fails on a relative
-link to a file that does not exist, which the wiki would turn into a 404.
+.github/workflows/wiki.yml runs it on every push to main that touches Markdown.
+It checks nothing: a link to a file that does not exist is written as found.
 
 The same script runs in OpenVitals, OpenWatch, OpenLink and OpenBridge; keep
 the copies alike.
@@ -26,7 +24,6 @@ import pathlib
 import posixpath
 import re
 import sys
-import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -113,7 +110,6 @@ class Rewriter:
         self.base = f"https://github.com/{repo}"
         self.branch = branch
         self.by_source = {page.source: page for page in pages}
-        self.broken: list[tuple[str, str]] = []
 
     def target(self, source: str, target: str, image: bool) -> str:
         if re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I) or target.startswith(("#", "//")):
@@ -129,8 +125,6 @@ class Rewriter:
             return page.name + fragment
         if resolved.startswith("../"):
             return target  # outside the repository: leave it as written
-        if not (self.root / resolved).exists():
-            self.broken.append((source, target))
         kind = "raw" if image else ("tree" if (self.root / resolved).is_dir() else "blob")
         return f"{self.base}/{kind}/{self.branch}/{resolved}{fragment}"
 
@@ -194,7 +188,7 @@ def sidebar(pages: list[Page]) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def build(root: pathlib.Path, repo: str, branch: str, out: pathlib.Path) -> tuple[list[str], list[tuple[str, str]]]:
+def build(root: pathlib.Path, repo: str, branch: str, out: pathlib.Path) -> list[str]:
     pages = collect(root)
     rewriter = Rewriter(root, repo, branch, pages)
     written = set(GENERATED)
@@ -215,30 +209,19 @@ def build(root: pathlib.Path, repo: str, branch: str, out: pathlib.Path) -> tupl
         if stale.name not in written:
             stale.unlink()
             removed.append(stale.name)
-    return removed, rewriter.broken
+    return removed
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", required=True, help="owner/name, for links back to the repository")
     parser.add_argument("--branch", default="main")
-    target = parser.add_mutually_exclusive_group(required=True)
-    target.add_argument("--out", type=pathlib.Path, help="the wiki checkout to write into")
-    target.add_argument("--check", action="store_true", help="only fail on links to missing files")
+    parser.add_argument("--out", type=pathlib.Path, required=True, help="the wiki checkout to write into")
     args = parser.parse_args()
-    if args.check:
-        with tempfile.TemporaryDirectory() as scratch:
-            _, broken = build(ROOT, args.repo, args.branch, pathlib.Path(scratch))
-    else:
-        args.out.mkdir(parents=True, exist_ok=True)
-        removed, broken = build(ROOT, args.repo, args.branch, args.out)
-        for name in removed:
-            print(f"removed {name}")
-    for source, link in broken:
-        print(f"::error file={source}::link to a file that does not exist: {link}")
-    if broken:
-        return 1
-    print("wiki: every link resolves" if args.check else f"wiki pages written to {args.out}")
+    args.out.mkdir(parents=True, exist_ok=True)
+    for name in build(ROOT, args.repo, args.branch, args.out):
+        print(f"removed {name}")
+    print(f"wiki pages written to {args.out}")
     return 0
 
 

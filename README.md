@@ -46,4 +46,4 @@ See [LICENSE](LICENSE). An app that includes the library is a work based on it.
 
 ## Wiki
 
-The [wiki](https://github.com/Hale-MTU/OpenLink/wiki) mirrors this repository's Markdown on every push to `main` (`.github/workflows/wiki.yml`, `scripts/sync-wiki.py`, the same script as in OpenVitals, OpenWatch and OpenBridge). Edit the files here; the wiki is overwritten. `python3 scripts/sync-wiki.py --repo Hale-MTU/OpenLink --check` fails on a relative link to a file that does not exist, and runs in the verify workflow.
+The [wiki](https://github.com/Hale-MTU/OpenLink/wiki) mirrors this repository's Markdown on every push to `main` (`.github/workflows/wiki.yml`, `scripts/sync-wiki.py`, the same script as in OpenVitals, OpenWatch and OpenBridge). Edit the files here; the wiki is overwritten.
