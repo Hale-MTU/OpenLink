@@ -9,6 +9,7 @@ import tech.mmarca.openlink.OpenLinkRecordingRequest;
 import tech.mmarca.openlink.OpenLinkLiveSubscription;
 import tech.mmarca.openlink.OpenLinkSettings;
 import tech.mmarca.openlink.OpenLinkElevationTiles;
+import tech.mmarca.openlink.OpenLinkRunDynamics;
 
 /**
  * The host's side of the channel. The caller's identity comes from the binder, never from
@@ -58,4 +59,7 @@ interface IOpenLinkHost {
      * with onElevationTilesChanged: the tiles it then holds.
      */
     oneway void setElevationTiles(in OpenLinkElevationTiles tiles);
+    // dynamics, version 4 (appended last). The runs that started after sinceMillis, oldest
+    // first, a page of at most OpenLinkRunDynamics.MAX_MINUTES_PER_ANSWER minutes; empty at the end.
+    List<OpenLinkRunDynamics> getRunDynamics(long sinceMillis);
 }

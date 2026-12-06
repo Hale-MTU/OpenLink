@@ -5,6 +5,7 @@ import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingRequest
+import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 
 /**
@@ -82,4 +83,11 @@ interface OpenLinkHostCapabilities {
      * By default nothing is kept: the descriptors are closed and no answer goes out.
      */
     fun setElevationTiles(caller: OpenLinkCaller, tiles: OpenLinkElevationTiles) = tiles.closeDescriptors()
+    // dynamics, version 4
+    /**
+     * The runs whose dynamics the host holds that started after [sinceMillis], in any order. It
+     * answers from memory, at once; the library sorts them and answers a page
+     * ([OpenLinkRunDynamics.page]). A host that keeps none leaves it empty.
+     */
+    fun runDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> = emptyList()
 }

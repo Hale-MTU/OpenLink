@@ -143,6 +143,7 @@ The consent screen names each capability in plain words:
 | `live` | "Receive heart rate, cadence and power from your watch while it records" |
 | `settings` | "Share your goals, limits and display choices with OpenWatch, both ways" |
 | `elevation` | "Give OpenWatch a copy of its elevation tiles, to correct the altitude a watch recorded" |
+| `dynamics` | "Read each run's cadence, ground contact, impact and arm swing from your watch's motion sensors" |
 
 ### What the host shows
 
@@ -179,6 +180,8 @@ interface IOpenLinkHost {
     OpenLinkSettings getSettings();
     // elevation, version 4 (appended last)
     oneway void setElevationTiles(in OpenLinkElevationTiles tiles);
+    // dynamics, version 4 (appended last)
+    List<OpenLinkRunDynamics> getRunDynamics(long sinceMillis);
 }
 
 oneway interface IOpenLinkListener {
@@ -226,7 +229,8 @@ so an old client never crashes against a stricter host.
 ### Versioning
 
 `protocolVersion` is an integer, 4 in this version. Version 4 adds the `elevation` capability,
-`setElevationTiles` and `onElevationTilesChanged` (see Elevation tiles below); a side that
+`setElevationTiles` and `onElevationTilesChanged` (see Elevation tiles below), and the `dynamics`
+capability and `getRunDynamics` (see Run dynamics below); a side that
 negotiated an older version hands over and holds no tiles. Version 3 adds the `settings` capability,
 `setSettings`, `getSettings` and `onSettingsChanged` (see Settings below); a side that
 negotiated an older version sends and accepts no settings. Version 2 adds `RECORD` mode, the `PAUSED`
@@ -246,6 +250,13 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
 - `OpenLinkProfile`: `birthYear`, `sex` (`FEMALE`, `MALE`, or null), `heightCm`, `weightKg`,
   `restingHeartRateBpm`, `maxHeartRateBpm`, all nullable, and `updatedAtMillis`. The last
   writer wins; each side keeps the time of its last change and ignores an older copy.
+- `OpenLinkRunDynamics` (version 4): `workoutStartMillis`, `deviceId`, and its minutes as
+  columns, an array each: `startMillis`, `steps`, `cadenceSpm`, `stepTimeCvPercent`, `contactMs`,
+  `flightMs`, `impactG`, `swingDeg`, `forearmTiltDeg`, `impactAsymmetryPercent`,
+  `contactAsymmetryPercent`. `contactMs`, `flightMs`, `swingDeg`, `forearmTiltDeg` and the two
+  asymmetries may be unknown, NaN in their column; a missing column reads as unknown, or as zero
+  for a figure every minute has. At most
+  `OpenLinkRunDynamics.MAX_MINUTES` (a day) per run; see Run dynamics.
 - `OpenLinkSettings` (version 3): settings by key, each with its numbers and `updatedAtMillis`;
   see Settings.
 - `OpenLinkElevationTiles` (version 4): a set of tiles, each with `latitude` and `longitude` (the
@@ -408,6 +419,28 @@ What keeps the capability from becoming a way to carry anything:
   made (the binder sent its own copies); the host app closes the ones it was handed; the
   library closes the ones of a caller without the capability, of a dropped tile and of a call
   the host app threw on.
+
+### Run dynamics (version 4)
+
+How a run went, minute by minute, from the watch's accelerometer and gyroscope: cadence, the
+variation of the step time, an estimate of ground contact and flight time, the impact at the
+wrist, the arm's swing and carriage, and the difference between the two feet. Health Connect has
+no record type for any of these; the run itself (its session, route, heart rate, steps and
+cadence) is in Health Connect, and `workoutStartMillis` is the start of that run's exercise
+session, which is how a client joins the two.
+
+- **Read, not pushed.** `getRunDynamics(sinceMillis)` answers with a page of the runs that started
+  after `sinceMillis`, oldest first: runs until `OpenLinkRunDynamics.MAX_MINUTES_PER_ANSWER` minutes
+  (a day's, about 130 KB, far under the binder's limit) are in, always the first one, and every run
+  that started with the last one in. A client asks again after the last one's start until the
+  answer is empty. The library pages (`OpenLinkRunDynamics.page`); the host answers from memory, at once. When it comes to hold a new run's dynamics it
+  announces a write with `onDataWritten` (record type `ExerciseSession`), so a client reads again
+  then instead of polling.
+- **Its own consent.** `dynamics` is granted only to a client that negotiated version 4.
+- **Estimates.** The wrist damps the landing and adds the arm's motion: contact and flight are a
+  trend over runs, not calibrated values. The calculation is health-calculations'
+  `RunningDynamics`, the same in both apps.
+- The raw motion samples never cross; only the minutes do.
 
 ### Delegated recording (version 2)
 

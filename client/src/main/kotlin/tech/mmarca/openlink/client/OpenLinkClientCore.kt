@@ -23,6 +23,7 @@ import tech.mmarca.openlink.OpenLinkRecordingMode
 import tech.mmarca.openlink.OpenLinkRecordingPhase
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
+import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkSigners
 import tech.mmarca.openlink.OpenLinkState
@@ -267,6 +268,24 @@ class OpenLinkClientCore(
         sharedTiles = valid.tiles
         openTile = open
         sendElevationTiles(always = true)
+    }
+
+    /**
+     * The runs' dynamics the host holds that started after [sinceMillis], oldest first, read page
+     * by page until an empty one; empty without the grant or a host. A throw means the host is gone.
+     */
+    fun runDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> {
+        if (!granted(OpenLink.CAPABILITY_DYNAMICS)) return emptyList()
+        val host = host ?: return emptyList()
+        val runs = mutableListOf<OpenLinkRunDynamics>()
+        var since = sinceMillis
+        while (true) {
+            // Each page moves the time forward, so a host that answers the same runs again ends the reading.
+            val page = host.getRunDynamics(since).orEmpty().filter { it.workoutStartMillis > since }
+            if (page.isEmpty()) return runs
+            runs += page
+            since = page.maxOf { it.workoutStartMillis }
+        }
     }
 
     fun requestSync(deviceId: String) {
