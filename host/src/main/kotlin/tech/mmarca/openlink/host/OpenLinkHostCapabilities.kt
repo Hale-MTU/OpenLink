@@ -5,6 +5,7 @@ import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingRequest
+import tech.mmarca.openlink.OpenLinkEcgRecording
 import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 
@@ -90,4 +91,12 @@ interface OpenLinkHostCapabilities {
      * ([OpenLinkRunDynamics.page]). A host that keeps none leaves it empty.
      */
     fun runDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> = emptyList()
+
+    // ecg, version 5
+    /**
+     * The ECGs the host holds that started after [sinceMillis], in any order. It answers from
+     * memory, at once; the library sorts them and answers a page ([OpenLinkEcgRecording.page]).
+     * A host that keeps none leaves it empty.
+     */
+    fun ecgRecordings(sinceMillis: Long): List<OpenLinkEcgRecording> = emptyList()
 }

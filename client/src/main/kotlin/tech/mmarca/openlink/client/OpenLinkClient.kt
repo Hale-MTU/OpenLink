@@ -31,6 +31,7 @@ import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
+import tech.mmarca.openlink.OpenLinkEcgRecording
 import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkSigners
@@ -206,6 +207,19 @@ class OpenLinkClient(
      */
     suspend fun runDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> = withContext(serial) {
         runCatching { core.runDynamics(sinceMillis) }.getOrElse {
+            Log.w(TAG, "host call failed", it)
+            if (bound) lost()
+            emptyList()
+        }
+    }
+
+    /**
+     * The ECGs the host holds that were recorded after [sinceMillis] (version 5), oldest first,
+     * with their traces; empty without the grant, a host, or when the call failed. Read it again
+     * on [dataWritten]: a host announces a write once it holds a new ECG.
+     */
+    suspend fun ecgRecordings(sinceMillis: Long): List<OpenLinkEcgRecording> = withContext(serial) {
+        runCatching { core.ecgRecordings(sinceMillis) }.getOrElse {
             Log.w(TAG, "host call failed", it)
             if (bound) lost()
             emptyList()

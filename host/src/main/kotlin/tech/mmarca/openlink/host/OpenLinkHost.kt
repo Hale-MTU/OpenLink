@@ -25,6 +25,7 @@ import tech.mmarca.openlink.OpenLinkRecordingMode
 import tech.mmarca.openlink.OpenLinkRecordingPhase
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
+import tech.mmarca.openlink.OpenLinkEcgRecording
 import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkState
@@ -234,6 +235,11 @@ class OpenLinkHost(
         override fun getRunDynamics(sinceMillis: Long): List<OpenLinkRunDynamics> =
             gatedValue(OpenLink.CAPABILITY_DYNAMICS, emptyList()) {
                 OpenLinkRunDynamics.page(capabilities.runDynamics(sinceMillis), sinceMillis)
+            }
+
+        override fun getEcgRecordings(sinceMillis: Long): List<OpenLinkEcgRecording> =
+            gatedValue(OpenLink.CAPABILITY_ECG, emptyList()) {
+                OpenLinkEcgRecording.page(capabilities.ecgRecordings(sinceMillis), sinceMillis)
             }
     }
 
