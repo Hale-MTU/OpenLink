@@ -10,6 +10,7 @@ import tech.mmarca.openlink.OpenLinkLiveSubscription;
 import tech.mmarca.openlink.OpenLinkSettings;
 import tech.mmarca.openlink.OpenLinkElevationTiles;
 import tech.mmarca.openlink.OpenLinkRunDynamics;
+import tech.mmarca.openlink.OpenLinkEcgRecording;
 
 /**
  * The host's side of the channel. The caller's identity comes from the binder, never from
@@ -62,4 +63,7 @@ interface IOpenLinkHost {
     // dynamics, version 4 (appended last). The runs that started after sinceMillis, oldest
     // first, a page of at most OpenLinkRunDynamics.MAX_MINUTES_PER_ANSWER minutes; empty at the end.
     List<OpenLinkRunDynamics> getRunDynamics(long sinceMillis);
+    // ecg, version 5 (appended last). The ECGs recorded after sinceMillis, oldest first, a page
+    // of at most OpenLinkEcgRecording.MAX_SAMPLES_PER_ANSWER samples; empty at the end.
+    List<OpenLinkEcgRecording> getEcgRecordings(long sinceMillis);
 }

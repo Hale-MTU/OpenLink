@@ -15,6 +15,7 @@ import tech.mmarca.openlink.OpenLinkConnection
 import tech.mmarca.openlink.OpenLinkDevice
 import tech.mmarca.openlink.OpenLinkDeviceKind
 import tech.mmarca.openlink.OpenLinkElevationTile
+import tech.mmarca.openlink.OpenLinkEcgRecording
 import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkHello
 import tech.mmarca.openlink.OpenLinkIntegration
@@ -77,6 +78,11 @@ class OpenLinkClientCoreTest {
             calls += "dynamics:$sinceMillis"
             return OpenLinkRunDynamics.page(runs, sinceMillis).toMutableList()
         }
+        var ecgs = emptyList<OpenLinkEcgRecording>()
+        override fun getEcgRecordings(sinceMillis: Long): MutableList<OpenLinkEcgRecording> {
+            calls += "ecg:$sinceMillis"
+            return OpenLinkEcgRecording.page(ecgs, sinceMillis).toMutableList()
+        }
         override fun asBinder(): IBinder? = null
     }
 
@@ -133,6 +139,22 @@ class OpenLinkClientCoreTest {
 
         assertThat(core.runDynamics(0)).isEmpty()
         assertThat(host.calls.none { it.startsWith("dynamics") }).isTrue()
+    }
+
+    @Test
+    fun `ECGs are read page by page after the time asked, and not at all without the grant`() {
+        val ecgs = (1..10L).map { OpenLinkEcgRecording(it * 1_000, "w1", 500, ShortArray(15_000), 60, null) }
+        val host = FakeHost(trusted).apply { this.ecgs = ecgs }
+        core.onConnected(host, NoListener)
+
+        assertThat(core.ecgRecordings(sinceMillis = 1_000).map { it.startMillis }).isEqualTo((2..10L).map { it * 1_000 })
+        assertThat(host.calls.filter { it.startsWith("ecg") }).containsExactly("ecg:1000", "ecg:5000", "ecg:9000", "ecg:10000").inOrder()
+
+        val v4 = FakeHost(trusted.copy(protocolVersion = 4, grantedCapabilities = OpenLink.ALL_CAPABILITIES - OpenLink.CAPABILITY_ECG))
+            .apply { this.ecgs = ecgs }
+        core.onConnected(v4, NoListener)
+        assertThat(core.ecgRecordings(0)).isEmpty()
+        assertThat(v4.calls.none { it.startsWith("ecg") }).isTrue()
     }
 
     @Test

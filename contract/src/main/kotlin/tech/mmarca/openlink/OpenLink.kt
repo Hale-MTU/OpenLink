@@ -3,7 +3,7 @@ package tech.mmarca.openlink
 /** The constants both sides of the channel agree on. See docs/spec.md. */
 object OpenLink {
     /** The protocol this library speaks. Both sides send theirs in hello and use the lower. */
-    const val PROTOCOL_VERSION: Int = 4
+    const val PROTOCOL_VERSION: Int = 5
 
     /** The intent action a host's service answers to; the client also names the host's package. */
     const val ACTION_HOST: String = "tech.mmarca.openlink.action.HOST"
@@ -35,6 +35,12 @@ object OpenLink {
     /** The first protocol version that carries [CAPABILITY_DYNAMICS]. */
     const val DYNAMICS_VERSION: Int = 4
 
+    /** Version 5: the ECGs recorded on a wearable, with their traces ([OpenLinkEcgRecording]), host to client. */
+    const val CAPABILITY_ECG: String = "ecg"
+
+    /** The first protocol version that carries [CAPABILITY_ECG]. */
+    const val ECG_VERSION: Int = 5
+
     val ALL_CAPABILITIES: Set<String> = setOf(
         CAPABILITY_PROFILE,
         CAPABILITY_DEVICES,
@@ -43,6 +49,7 @@ object OpenLink {
         CAPABILITY_SETTINGS,
         CAPABILITY_ELEVATION,
         CAPABILITY_DYNAMICS,
+        CAPABILITY_ECG,
     )
 
     /** The first protocol version that carries a capability; one not named here is in version 1. */
@@ -51,6 +58,7 @@ object OpenLink {
             CAPABILITY_SETTINGS to SETTINGS_VERSION,
             CAPABILITY_ELEVATION to ELEVATION_VERSION,
             CAPABILITY_DYNAMICS to DYNAMICS_VERSION,
+            CAPABILITY_ECG to ECG_VERSION,
         )
 
     /** The part of [capabilities] that a pair speaking [version] may use. */

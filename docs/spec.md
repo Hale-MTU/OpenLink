@@ -144,6 +144,7 @@ The consent screen names each capability in plain words:
 | `settings` | "Share your goals, limits and display choices with OpenWatch, both ways" |
 | `elevation` | "Give OpenWatch a copy of its elevation tiles, to correct the altitude a watch recorded" |
 | `dynamics` | "Read each run's cadence, ground contact, impact and arm swing from your watch's motion sensors" |
+| `ecg` | "Read the ECGs you recorded on your watch, with their traces" |
 
 ### What the host shows
 
@@ -228,7 +229,8 @@ so an old client never crashes against a stricter host.
 
 ### Versioning
 
-`protocolVersion` is an integer, 4 in this version. Version 4 adds the `elevation` capability,
+`protocolVersion` is an integer, 5 in this version. Version 5 adds the `ecg` capability and
+`getEcgRecordings` (see ECG below). Version 4 adds the `elevation` capability,
 `setElevationTiles` and `onElevationTilesChanged` (see Elevation tiles below), and the `dynamics`
 capability and `getRunDynamics` (see Run dynamics below); a side that
 negotiated an older version hands over and holds no tiles. Version 3 adds the `settings` capability,
@@ -257,6 +259,10 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
   asymmetries may be unknown, NaN in their column; a missing column reads as unknown, or as zero
   for a figure every minute has. At most
   `OpenLinkRunDynamics.MAX_MINUTES` (a day) per run; see Run dynamics.
+- `OpenLinkEcgRecording` (version 5): `startMillis`, `deviceId`, `sampleRateHz`, the trace as
+  `microvolts` (16-bit integers, `Short.MIN_VALUE` for a sample not got, at most
+  `OpenLinkEcgRecording.MAX_SAMPLES`), `bpm` (nullable) and `rhythm` (nullable: `SINUS_LIKE`,
+  `REGULAR`, `IRREGULAR`, `UNCLEAR`; a name a reader does not know reads as null); see ECG.
 - `OpenLinkSettings` (version 3): settings by key, each with its numbers and `updatedAtMillis`;
   see Settings.
 - `OpenLinkElevationTiles` (version 4): a set of tiles, each with `latitude` and `longitude` (the
@@ -441,6 +447,24 @@ session, which is how a client joins the two.
   trend over runs, not calibrated values. The calculation is health-calculations'
   `RunningDynamics`, the same in both apps.
 - The raw motion samples never cross; only the minutes do.
+
+### ECG (version 5)
+
+The ECGs recorded on a wearable, finger on its crown or bezel and the other wrist under it: one
+lead, the trace with the heart rate counted on it and the wearable's description of the rhythm.
+Health Connect has no record type for an ECG, so a client that wants the strip itself, for a
+report a doctor reads, gets it here.
+
+- **Read, not pushed.** `getEcgRecordings(sinceMillis)` answers with a page of the recordings
+  that started after `sinceMillis`, oldest first: recordings until
+  `OpenLinkEcgRecording.MAX_SAMPLES_PER_ANSWER` samples (two minutes at 500 Hz, 120 KB) are in,
+  always the first one, and every one that started with the last one in. A client asks again
+  after the last one's start until the answer is empty. The library pages
+  (`OpenLinkEcgRecording.page`); the host answers from memory, at once.
+- **Its own consent.** `ecg` is granted only to a client that negotiated version 5, and the
+  person grants it apart from every other capability.
+- **No finding.** `rhythm` is a description of the trace, not checked against clinical
+  recordings; a client shows it as such and draws no medical conclusion from it.
 
 ### Delegated recording (version 2)
 
