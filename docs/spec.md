@@ -460,7 +460,8 @@ report a doctor reads, gets it here.
   `OpenLinkEcgRecording.MAX_SAMPLES_PER_ANSWER` samples (two minutes at 500 Hz, 120 KB) are in,
   always the first one, and every one that started with the last one in. A client asks again
   after the last one's start until the answer is empty. The library pages
-  (`OpenLinkEcgRecording.page`); the host answers from memory, at once.
+  (`OpenLinkEcgRecording.page`); the host answers from memory, at once. No write is announced
+  for a new ECG: a client reads when it needs them, as when the person builds a report.
 - **Its own consent.** `ecg` is granted only to a client that negotiated version 5, and the
   person grants it apart from every other capability.
 - **No finding.** `rhythm` is a description of the trace, not checked against clinical
