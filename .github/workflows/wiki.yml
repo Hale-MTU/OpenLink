@@ -33,6 +33,8 @@ defaults:
 
 jobs:
   sync:
+    # The wiki is the upstream repository's.
+    if: github.repository == 'Hale-MTU/OpenLink'
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v5
