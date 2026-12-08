@@ -21,6 +21,12 @@ data class OpenLinkRecordingRequest(
     /** Null: every device that supports recording. Required in [OpenLinkRecordingMode.RECORD]. */
     val deviceId: String? = null,
     val mode: OpenLinkRecordingMode = OpenLinkRecordingMode.STREAM,
+    /**
+     * A goal for a [OpenLinkRecordingMode.RECORD] workout, which the wearable shows and cues on (`time:1800`,
+     * `distance:5000`, `calories:400`, `zone:2`, `pace:10000:3300`, `interval:60:60:8`: lower case, digits and colons);
+     * null for none. A host or a wearable that does not know it ignores it, and the workout runs without.
+     */
+    val goal: String? = null,
 ) : Parcelable {
     fun toBundle(): Bundle = Bundle().apply {
         putString(KEY_SESSION, sessionId)
@@ -28,6 +34,7 @@ data class OpenLinkRecordingRequest(
         putLong(KEY_STARTED_AT, startedAtMillis)
         if (deviceId != null) putString(KEY_DEVICE, deviceId)
         putString(KEY_MODE, mode.name)
+        if (goal != null) putString(KEY_GOAL, goal)
     }
 
     override fun describeContents(): Int = 0
@@ -40,6 +47,7 @@ data class OpenLinkRecordingRequest(
         private const val KEY_STARTED_AT = "startedAtMillis"
         private const val KEY_DEVICE = "deviceId"
         private const val KEY_MODE = "mode"
+        private const val KEY_GOAL = "goal"
 
         fun fromBundle(bundle: Bundle): OpenLinkRecordingRequest = OpenLinkRecordingRequest(
             sessionId = bundle.getString(KEY_SESSION) ?: "",
@@ -47,6 +55,7 @@ data class OpenLinkRecordingRequest(
             startedAtMillis = bundle.getLong(KEY_STARTED_AT, 0L),
             deviceId = bundle.getString(KEY_DEVICE),
             mode = bundle.getEnumOrNull<OpenLinkRecordingMode>(KEY_MODE) ?: OpenLinkRecordingMode.STREAM,
+            goal = bundle.getString(KEY_GOAL)?.takeIf { it.matches(Regex("[a-z]{1,12}(:[0-9]{1,6}){0,3}")) },
         )
 
         @JvmField
