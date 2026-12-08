@@ -586,3 +586,5 @@ No Hilt, no Compose, no Health Connect, no network. The apps take it as a git su
 `tech.mmarca.openlink:host` or `tech.mmarca.openlink:client`. The modules carry the `ci` and
 `nightly` build types the apps build. The first third-party client is the trigger for
 publishing the modules to Maven Central.
+
+- `OpenLinkRecordingRequest.goal` (optional): a goal for a `RECORD` workout, `time:<seconds>`, `distance:<metres>`, `calories:<kcal>`, `zone:<1-5>`, `pace:<metres>:<seconds>` or `interval:<work s>:<rest s>:<rounds>`. The wearable shows progress and cues when it is reached; a host or wearable that does not know it ignores it. The workout's summary names it back to the owner only through what the wearable writes to Health Connect.
