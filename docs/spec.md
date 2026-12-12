@@ -280,7 +280,12 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
 - `OpenLinkRecordingRequest`: `sessionId` (chosen by the client, unique), `exerciseType`
   (the Health Connect exercise type), `startedAtMillis`, `deviceId` (null: every device that
   supports recording), and from version 2 `mode` (`STREAM`, the default, or `RECORD`; `deviceId`
-  is required in `RECORD`).
+  is required in `RECORD`). A `RECORD` request may carry a `goal` the wearable shows and cues on:
+  `time:<seconds>`, `distance:<metres>`, `calories:<kcal>`, `zone:<1-5>`,
+  `pace:<metres>:<seconds>` or `interval:<work s>:<rest s>:<rounds>` (a lower-case name and up
+  to three numbers of up to six digits; a reader drops anything else). It needs no version: a host
+  or wearable that does not know it, or cannot measure it, ignores it and records without. What
+  became of it reaches the owner only through what the wearable writes to Health Connect.
 - `OpenLinkRecordingState`: `sessionId`, `deviceId`, `phase` (`STARTING`, `RECORDING`, `PAUSED`
   from version 2, `STOPPED`, `FAILED`), `reason` (a code: `no_device`, `not_connected`,
   `unsupported`, `stopped_by_client`, `host_stopped`, and from version 2 `stopped_on_device`,
