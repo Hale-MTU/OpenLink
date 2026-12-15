@@ -215,8 +215,8 @@ class OpenLinkClient(
 
     /**
      * The ECGs the host holds that were recorded after [sinceMillis] (version 5), oldest first,
-     * with their traces; empty without the grant, a host, or when the call failed. Read it again
-     * on [dataWritten]: a host announces a write once it holds a new ECG.
+     * with their traces; empty without the grant, a host, or when the call failed. No write is
+     * announced for a new ECG: read them when they are needed, as when the person builds a report.
      */
     suspend fun ecgRecordings(sinceMillis: Long): List<OpenLinkEcgRecording> = withContext(serial) {
         runCatching { core.ecgRecordings(sinceMillis) }.getOrElse {
