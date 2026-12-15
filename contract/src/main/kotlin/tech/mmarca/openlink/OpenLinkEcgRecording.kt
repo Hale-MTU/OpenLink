@@ -12,7 +12,8 @@ import android.os.Parcelable
  * trace, not checked against clinical recordings and not a finding; a client shows it as such.
  *
  * The trace is microvolts as 16-bit integers, [MISSING] for a sample not got: 30 seconds at
- * 500 Hz are 30 KB.
+ * 500 Hz are 30 KB. Its shape and timing are the recording's, its height is not calibrated: the
+ * host may scale each recording, so no amplitude is read off it, nor compared between recordings.
  */
 data class OpenLinkEcgRecording(
     val startMillis: Long,

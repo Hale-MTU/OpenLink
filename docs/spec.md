@@ -260,9 +260,10 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
   for a figure every minute has. At most
   `OpenLinkRunDynamics.MAX_MINUTES` (a day) per run; see Run dynamics.
 - `OpenLinkEcgRecording` (version 5): `startMillis`, `deviceId`, `sampleRateHz`, the trace as
-  `microvolts` (16-bit integers, `Short.MIN_VALUE` for a sample not got, at most
-  `OpenLinkEcgRecording.MAX_SAMPLES`), `bpm` (nullable) and `rhythm` (nullable: `SINUS_LIKE`,
-  `REGULAR`, `IRREGULAR`, `UNCLEAR`; a name a reader does not know reads as null); see ECG.
+  `microvolts` (16-bit integers, its height relative, not calibrated; `Short.MIN_VALUE` for a
+  sample not got, at most `OpenLinkEcgRecording.MAX_SAMPLES`), `bpm` (nullable) and `rhythm`
+  (nullable: `SINUS_LIKE`, `REGULAR`, `IRREGULAR`, `UNCLEAR`; a name a reader does not know reads
+  as null); see ECG.
 - `OpenLinkSettings` (version 3): settings by key, each with its numbers and `updatedAtMillis`;
   see Settings.
 - `OpenLinkElevationTiles` (version 4): a set of tiles, each with `latitude` and `longitude` (the
@@ -471,6 +472,11 @@ report a doctor reads, gets it here.
   person grants it apart from every other capability.
 - **No finding.** `rhythm` is a description of the trace, not checked against clinical
   recordings; a client shows it as such and draws no medical conclusion from it.
+- **A shape, not a voltage.** The trace is in microvolts as a unit, but a wearable's sensor need
+  not be calibrated, and the host may scale each recording to draw well (OpenWatch sets its
+  99.9th percentile at 1.5 mV). Its shape and timing are the recording's; its height is
+  relative, from one recording to the next too. A client draws it on paper for the shape and the
+  rhythm and reads no amplitude off it.
 
 ### Delegated recording (version 2)
 
