@@ -293,9 +293,14 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
   is required in `RECORD`). A `RECORD` request may carry a `goal` the wearable shows and cues on:
   `time:<seconds>`, `distance:<metres>`, `calories:<kcal>`, `zone:<1-5>`,
   `pace:<metres>:<seconds>` or `interval:<work s>:<rest s>:<rounds>` (a lower-case name and up
-  to three numbers of up to six digits; a reader drops anything else). It needs no version: a host
-  or wearable that does not know it, or cannot measure it, ignores it and records without. What
-  became of it reaches the owner only through what the wearable writes to Health Connect.
+  to three numbers of up to six digits), or a plan: `steps` and one to 20 steps, colons before
+  each, a step a distance in metres (`d<metres>`) or a time in seconds (`t<seconds>`) and, to hold
+  a pace, `p<fastest>-<slowest>` in seconds a kilometre (three digits each, the fastest first).
+  `steps:d2000:d3000p240-299:d2000:d3000p240-299:d2000` is two kilometres easy, three at 4:00 to
+  4:59, two easy, three at that pace again and two to cool down. A reader drops anything else.
+  It needs no version: a host or wearable that does not know it, or cannot measure it, ignores
+  it and records without. What became of it reaches the owner only through what the wearable
+  writes to Health Connect.
 - `OpenLinkRecordingState`: `sessionId`, `deviceId`, `phase` (`STARTING`, `RECORDING`, `PAUSED`
   from version 2, `STOPPED`, `FAILED`), `reason` (a code: `no_device`, `not_connected`,
   `unsupported`, `stopped_by_client`, `host_stopped`, and from version 2 `stopped_on_device`,
