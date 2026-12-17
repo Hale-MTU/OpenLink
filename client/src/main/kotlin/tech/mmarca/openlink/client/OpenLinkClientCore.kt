@@ -13,6 +13,7 @@ import tech.mmarca.openlink.IOpenLinkListener
 import tech.mmarca.openlink.OpenLink
 import tech.mmarca.openlink.OpenLinkDataWritten
 import tech.mmarca.openlink.OpenLinkDevice
+import tech.mmarca.openlink.OpenLinkEcgRecording
 import tech.mmarca.openlink.OpenLinkElevationTile
 import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkHello
@@ -285,6 +286,24 @@ class OpenLinkClientCore(
             if (page.isEmpty()) return runs
             runs += page
             since = page.maxOf { it.workoutStartMillis }
+        }
+    }
+
+    /**
+     * The ECGs the host holds that started after [sinceMillis] (version 5), oldest first, read page
+     * by page until an empty one; empty without the grant or a host. A throw means the host is gone.
+     */
+    fun ecgRecordings(sinceMillis: Long): List<OpenLinkEcgRecording> {
+        if (!granted(OpenLink.CAPABILITY_ECG)) return emptyList()
+        val host = host ?: return emptyList()
+        val recordings = mutableListOf<OpenLinkEcgRecording>()
+        var since = sinceMillis
+        while (true) {
+            // Each page moves the time forward, so a host that answers the same recordings again ends the reading.
+            val page = host.getEcgRecordings(since).orEmpty().filter { it.startMillis > since }
+            if (page.isEmpty()) return recordings
+            recordings += page
+            since = page.maxOf { it.startMillis }
         }
     }
 
