@@ -25,7 +25,7 @@ data class OpenLinkRecordingRequest(
      * A goal for a [OpenLinkRecordingMode.RECORD] workout, which the wearable shows and cues on: `time:1800`,
      * `distance:5000`, `calories:400`, `zone:2`, `pace:10000:3300`, `interval:60:60:8`, or a plan of up to 20
      * steps, each a distance in metres (`d`) or a time in seconds (`t`) and, where the pace is to be held, `p`
-     * and the fastest and slowest seconds a kilometre: `steps:d2000:d3000p240-299:d2000` ([isGoal]); null for none.
+     * and the fastest and slowest seconds a kilometre: `plan:d2000:d3000p240-299:d2000` ([isGoal]); null for none.
      * A host or a wearable that does not know it, or one that cannot measure it, ignores it and the workout runs without.
      */
     val goal: String? = null,
@@ -51,7 +51,7 @@ data class OpenLinkRecordingRequest(
         private const val KEY_MODE = "mode"
         private const val KEY_GOAL = "goal"
         private val GOAL = Regex("[a-z]{1,12}(:[0-9]{1,6}){0,3}")
-        private val PLAN = Regex("steps(:[dt][0-9]{1,6}(p[0-9]{3}-[0-9]{3})?){1,20}")
+        private val PLAN = Regex("plan(:[dt][0-9]{1,6}(p[0-9]{3}-[0-9]{3})?){1,20}")
         private val PACE = Regex("p([0-9]{3})-([0-9]{3})")
 
         /**
