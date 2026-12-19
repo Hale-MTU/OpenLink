@@ -275,7 +275,9 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
 - `OpenLinkDevice`: `id`, `displayName`, `kind` (`WATCH`, `BIKE_COMPUTER`, `SCALE` so far),
   `integration` (`GARMIN`, `WEAROS`, `XIAOMI` so far), `connection` (`CONNECTED`, `DISCONNECTED`,
   `UNKNOWN`), `batteryPercent`, `batteryUpdatedAtMillis`, `lastSyncedAtMillis`, `syncing`,
-  `supportsSync`, `supportsRecording`, `liveSampleTypes`, and from version 2 `recordingFeatures`
+  `supportsSync`, `supportsRecording`, `liveSampleTypes`, `storedLiveSampleTypes` (the live
+  types another app already writes to Health Connect; see What a recording session means in
+  `STREAM` mode), and from version 2 `recordingFeatures`
   (subset of `GPS`, `HEART_RATE`, `PAUSE`, `AUTO_PAUSE`: what the device does when it records a
   workout of its own), `exerciseTypes` (the Health Connect exercise types it can record itself),
   `measurements` (subset of `HEART_RATE`, `HRV`, `SPO2`, `SKIN_TEMPERATURE`: what it measures),
@@ -571,6 +573,15 @@ request starts it, and `exerciseType` tells it what to record.
 Version 1 hosts produce `HEART_RATE` (Garmin and Wear OS) and `STEPS` (Garmin). `CADENCE`
 and `POWER` are in the contract for a host that streams a bike sensor or a watch that
 broadcasts them.
+
+A device may stream readings that are in Health Connect already: earbuds whose own app writes
+each heart rate as it measures it, which the host reads back from Health Connect while a session
+runs. The device lists those types in `storedLiveSampleTypes`. A client shows such a reading and
+counts it in what it works out (zones, a recovery), but writes no record of it, so Health
+Connect holds one copy; the workout's heart rate is then the other app's records over the
+session. Their readings come late, by the time the host takes to read them, and a client
+prefers a device whose readings stream as they are measured when both send one. The field needs
+no version: a client that does not know it saves such readings like any other, as it did before.
 
 What the channel never carries: a Health Connect record, a route, a file other than an
 elevation tile, a name of a
