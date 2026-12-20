@@ -35,6 +35,7 @@ import tech.mmarca.openlink.OpenLinkSettingKeys
 import tech.mmarca.openlink.OpenLinkSettings
 import tech.mmarca.openlink.OpenLinkState
 import tech.mmarca.openlink.OpenLinkTrust
+import tech.mmarca.openlink.OpenLinkRecordingProgress
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OpenLinkClientCoreTest {
@@ -83,6 +84,7 @@ class OpenLinkClientCoreTest {
             calls += "ecg:$sinceMillis"
             return OpenLinkEcgRecording.page(ecgs, sinceMillis).toMutableList()
         }
+        override fun setRecordingProgress(progress: OpenLinkRecordingProgress?) { calls += "progress:${progress?.sessionId}@${progress?.elapsedSeconds}" }
         override fun asBinder(): IBinder? = null
     }
 
@@ -117,6 +119,31 @@ class OpenLinkClientCoreTest {
     private val pending = OpenLinkState(trust = OpenLinkTrust.PENDING)
     private var now = 100L
     private val core = OpenLinkClientCore(OpenLink.ALL_CAPABILITIES, "2.17.0", clock = { now })
+
+    @Test
+    fun `a stream recording's progress goes to a version 6 host, for a session the app holds, until it is stopped`() {
+        val host = FakeHost(trusted)
+        core.onConnected(host, NoListener)
+        val progress = OpenLinkRecordingProgress("s1", atMillis = 100, phase = OpenLinkRecordingPhase.RECORDING, elapsedSeconds = 12, distanceMetres = 40.0)
+
+        assertThat(core.setRecordingProgress(progress)).isFalse()
+        core.startRecording(OpenLinkRecordingRequest("s1"))
+        assertThat(core.setRecordingProgress(progress)).isTrue()
+        core.stopRecording("s1")
+        assertThat(core.setRecordingProgress(progress.copy(elapsedSeconds = 13))).isFalse()
+
+        assertThat(host.calls.filter { it.startsWith("progress") }).containsExactly("progress:s1@12")
+    }
+
+    @Test
+    fun `a host on version 5 is sent no progress`() {
+        val host = FakeHost(trusted.copy(protocolVersion = 5))
+        core.onConnected(host, NoListener)
+        core.startRecording(OpenLinkRecordingRequest("s1"))
+
+        assertThat(core.setRecordingProgress(OpenLinkRecordingProgress("s1", 100, OpenLinkRecordingPhase.RECORDING, 12))).isFalse()
+        assertThat(host.calls.none { it.startsWith("progress") }).isTrue()
+    }
 
     @Test
     fun `run dynamics are read page by page after the time asked, until a page is empty`() {

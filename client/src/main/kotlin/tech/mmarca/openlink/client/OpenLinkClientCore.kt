@@ -22,6 +22,7 @@ import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingMode
 import tech.mmarca.openlink.OpenLinkRecordingPhase
+import tech.mmarca.openlink.OpenLinkRecordingProgress
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
 import tech.mmarca.openlink.OpenLinkRunDynamics
@@ -379,6 +380,20 @@ class OpenLinkClientCore(
     private fun state(): OpenLinkState? = (_status.value as? OpenLinkStatus.Connected)?.state
 
     private fun granted(capability: String): Boolean = state()?.has(capability) == true
+
+    /**
+     * Where one of the app's `STREAM` recordings stands (version 6), for the host to show on its
+     * wearable: sent to a host that negotiated version 6 and grants recording, for a session the
+     * app started and has not stopped; dropped otherwise, and never kept, since the next one comes
+     * a second later. Returns whether it went.
+     */
+    fun setRecordingProgress(progress: OpenLinkRecordingProgress): Boolean {
+        recordings[progress.sessionId]?.takeIf { !it.records && it.phase != Phase.STOPPING } ?: return false
+        if (!granted(OpenLink.CAPABILITY_RECORDING) || (state()?.protocolVersion ?: 1) < OpenLink.PROGRESS_VERSION) return false
+        val host = host ?: return false
+        host.setRecordingProgress(progress.valid())
+        return true
+    }
 
     private fun control(sessionId: String, pause: Boolean, atMillis: Long) {
         val recording = recordings[sessionId]?.takeIf { it.records && it.phase != Phase.STOPPING } ?: return

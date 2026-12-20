@@ -5,6 +5,7 @@ import tech.mmarca.openlink.OpenLinkEcgRecording
 import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
+import tech.mmarca.openlink.OpenLinkRecordingProgress
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
@@ -99,4 +100,13 @@ interface OpenLinkHostCapabilities {
      * A host that keeps none leaves it empty.
      */
     fun ecgRecordings(sinceMillis: Long): List<OpenLinkEcgRecording> = emptyList()
+
+    // progress, version 6
+    /**
+     * Where a `STREAM` recording the caller owns stands, about once a second: the library hands
+     * it on only from the session's owner that negotiated version 6. The host app shows it on
+     * the session's device where it can (a band that shows a phone's workout) and returns at
+     * once. A host that shows none leaves it empty.
+     */
+    fun recordingProgress(caller: OpenLinkCaller, progress: OpenLinkRecordingProgress) = Unit
 }

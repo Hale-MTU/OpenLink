@@ -30,6 +30,7 @@ import tech.mmarca.openlink.OpenLinkElevationTiles
 import tech.mmarca.openlink.OpenLinkLiveBatch
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
+import tech.mmarca.openlink.OpenLinkRecordingProgress
 import tech.mmarca.openlink.OpenLinkRecordingRequest
 import tech.mmarca.openlink.OpenLinkRecordingState
 import tech.mmarca.openlink.OpenLinkRunDynamics
@@ -197,6 +198,9 @@ class OpenLinkClient(
     fun stopRecording(sessionId: String) = call { core.stopRecording(sessionId) }
     fun pauseRecording(sessionId: String) = call { core.pauseRecording(sessionId) }
     fun resumeRecording(sessionId: String) = call { core.resumeRecording(sessionId) }
+
+    /** Where one of the app's `STREAM` recordings stands (version 6), for the host to show on its wearable; see [OpenLinkClientCore.setRecordingProgress]. */
+    fun setRecordingProgress(progress: OpenLinkRecordingProgress) = call { core.setRecordingProgress(progress) }
     fun subscribeLive(subscription: OpenLinkLiveSubscription) = call { core.subscribeLive(subscription) }
     fun unsubscribeLive(sessionId: String) = call { core.unsubscribeLive(sessionId) }
 
