@@ -185,6 +185,11 @@ class OpenLinkSessions(
         return true
     }
 
+    /** True if [packageName] owns the recorded workout [sessionId] and it is not being stopped. */
+    @Synchronized
+    fun canLap(sessionId: String, packageName: String): Boolean =
+        owners[Key(OpenLink.CAPABILITY_RECORDING, sessionId)] == packageName && workouts[sessionId]?.stopping == false
+
     /**
      * The owner stops [sessionId]. True if the host app is to stop it. A stream session is
      * released at once; a recorded workout stays the owner's until the host app reports its end.

@@ -70,4 +70,7 @@ interface IOpenLinkHost {
     // progress, version 6 (appended last). Where a STREAM recording the caller owns stands,
     // about once a second, for the host to show on the session's wearable; under recording.
     oneway void setRecordingProgress(in OpenLinkRecordingProgress progress);
+    // lap, version 7 (appended last). A lap of the recorded workout (or the next step of its plan),
+    // for a device that offers OpenLinkRecordingFeature.LAP; the owner's session only.
+    oneway void lapRecording(String sessionId);
 }

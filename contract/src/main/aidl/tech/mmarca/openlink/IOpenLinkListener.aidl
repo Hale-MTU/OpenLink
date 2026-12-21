@@ -8,6 +8,7 @@ import tech.mmarca.openlink.OpenLinkLiveBatch;
 import tech.mmarca.openlink.OpenLinkDataWritten;
 import tech.mmarca.openlink.OpenLinkSettings;
 import tech.mmarca.openlink.OpenLinkElevationTiles;
+import tech.mmarca.openlink.OpenLinkLiveMetrics;
 
 /**
  * What a host tells a bound client. Every method is oneway: the host never waits on a
@@ -43,4 +44,12 @@ oneway interface IOpenLinkListener {
      * elevation): when they changed, and as the answer to the caller's setElevationTiles.
      */
     void onElevationTilesChanged(in OpenLinkElevationTiles tiles);
+
+    // version 7. Appended last; the host sends it only to the client that owns the session and
+    // negotiated version 7.
+    /**
+     * The live figures of a recorded workout the caller started (capability recording), a few a
+     * minute while it runs; never a record, never logged.
+     */
+    void onRecordingMetrics(String sessionId, in OpenLinkLiveMetrics metrics);
 }

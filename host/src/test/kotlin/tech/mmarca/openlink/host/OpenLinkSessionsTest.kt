@@ -43,6 +43,22 @@ class OpenLinkSessionsTest {
     }
 
     @Test
+    fun `only the owner of a running recorded workout may lap it`() {
+        sessions.startRecording(workout("s1"), "a")
+
+        assertThat(sessions.canLap("s1", "a")).isTrue()
+        assertThat(sessions.canLap("s1", "b")).isFalse()
+        assertThat(sessions.canLap("unknown", "a")).isFalse()
+
+        // Live figures go to the owner of the recording session only: nobody holds the id otherwise.
+        assertThat(sessions.owner(OpenLink.CAPABILITY_RECORDING, "s1")).isEqualTo("a")
+        assertThat(sessions.owner(OpenLink.CAPABILITY_RECORDING, "unknown")).isNull()
+
+        sessions.stopRecording("s1", "a")
+        assertThat(sessions.canLap("s1", "a")).isFalse()
+    }
+
+    @Test
     fun `losing a capability ends only that app's sessions under it`() {
         sessions.claim(OpenLink.CAPABILITY_LIVE, "s1", "a")
         sessions.startRecording(stream("s1"), "a")

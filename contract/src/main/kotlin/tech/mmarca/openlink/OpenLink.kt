@@ -3,7 +3,7 @@ package tech.mmarca.openlink
 /** The constants both sides of the channel agree on. See docs/spec.md. */
 object OpenLink {
     /** The protocol this library speaks. Both sides send theirs in hello and use the lower. */
-    const val PROTOCOL_VERSION: Int = 6
+    const val PROTOCOL_VERSION: Int = 7
 
     /** The intent action a host's service answers to; the client also names the host's package. */
     const val ACTION_HOST: String = "tech.mmarca.openlink.action.HOST"
@@ -141,7 +141,18 @@ enum class OpenLinkRecordingPhase {
 enum class OpenLinkRecordingMode { STREAM, RECORD }
 
 /** What a device can do when it records a workout of its own (version 2). */
-enum class OpenLinkRecordingFeature { GPS, HEART_RATE, PAUSE, AUTO_PAUSE }
+enum class OpenLinkRecordingFeature {
+    GPS, HEART_RATE, PAUSE, AUTO_PAUSE,
+
+    /** Version 7: the device reports live figures of the workout it records ([OpenLinkLiveMetrics]). */
+    LIVE_METRICS,
+
+    /** Version 7: the device takes a lap (or the next step of a plan) on request. */
+    LAP,
+}
+
+/** The units a wearable shows its figures in (version 7). */
+enum class OpenLinkUnits { METRIC, IMPERIAL }
 
 /** What a device measures and its host writes to Health Connect (version 2). */
 enum class OpenLinkMeasurement { HEART_RATE, HRV, SPO2, SKIN_TEMPERATURE }

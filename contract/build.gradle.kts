@@ -32,10 +32,21 @@ android {
     lint {
         checkReleaseBuilds = false
     }
+
+    // The parcel round trips run under Robolectric: a Bundle and a Parcel are the platform's.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 
 dependencies {
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
+    testImplementation(libs.robolectric)
+}
+
+// Robolectric's bytecode reader does not read the newest class files: the tests that use it run on 21.
+tasks.withType<Test>().configureEach {
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
