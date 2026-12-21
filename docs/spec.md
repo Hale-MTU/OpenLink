@@ -320,7 +320,8 @@ no-op. A new capability is a new name in `requestedCapabilities`, ignored by an 
   "Record", such as `HeartRate`), `fromMillis`, `toMillis`, `deviceId`. The host wrote new data
   to Health Connect; no values. A client reads Health Connect again instead of polling it.
 - `OpenLinkLiveSubscription`: `sessionId`, `types` (subset of `HEART_RATE`, `STEPS`,
-  `CADENCE`, `POWER`), `deviceId`.
+  `CADENCE`, `POWER`, `CYCLING_CADENCE`, `CYCLING_SPEED`, `CYCLING_DISTANCE`, `RUNNING_SPEED`),
+  `deviceId`.
 - `OpenLinkLiveBatch`: `sessionId`, `deviceId`, and samples (`type`, `atMillis`, `value`),
   batched by the host at most once a second. The host stamps each sample; the client takes
   `atMillis` as the sample's time.
@@ -596,9 +597,24 @@ is read (`valid()`).
   out of Health Connect, since the client records it. The device's own readings still come over the
   live subscription.
 
-Version 1 hosts produce `HEART_RATE` (Garmin and Wear OS) and `STEPS` (Garmin). `CADENCE`
-and `POWER` are in the contract for a host that streams a bike sensor or a watch that
-broadcasts them.
+Version 1 hosts produce `HEART_RATE` (Garmin and Wear OS) and `STEPS` (Garmin). A sample's
+value is in the type's unit:
+
+| Type | Value | From |
+| --- | --- | --- |
+| `HEART_RATE` | beats a minute | a watch, a band, a strap |
+| `STEPS` | steps | a watch |
+| `CADENCE` | steps a minute | a band showing the workout, a foot pod |
+| `POWER` | watts | a power meter |
+| `CYCLING_CADENCE` | crank revolutions a minute | a cadence sensor, a power meter |
+| `CYCLING_SPEED` | metres a second | a wheel's speed sensor |
+| `CYCLING_DISTANCE` | metres the wheel turned since the device's previous `CYCLING_DISTANCE` | a wheel's speed sensor |
+| `RUNNING_SPEED` | metres a second | a foot pod |
+
+`CYCLING_DISTANCE` is a step, not a total, so a sensor that drops and comes back loses only
+what it measured while it was away; the client adds the steps up. The last four came after
+version 6 with no version of their own: a side that does not know a type drops it, in a
+subscription and in a batch.
 
 A device may stream readings that are in Health Connect already: earbuds whose own app writes
 each heart rate as it measures it, which the host reads back from Health Connect while a session

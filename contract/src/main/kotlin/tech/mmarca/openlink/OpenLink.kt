@@ -154,6 +154,31 @@ enum class OpenLinkSyncResult { SUCCEEDED, INTERRUPTED, PERMISSION_MISSING, DISC
 
 /**
  * The sample types a live subscription can ask for. A host answers the ones its devices
- * produce and leaves the others out; version 1 hosts produce heart rate and steps.
+ * produce and leaves the others out; version 1 hosts produce heart rate and steps. A type is
+ * added without a version: a side that does not know one drops it.
  */
-enum class OpenLinkSampleType { HEART_RATE, STEPS, CADENCE, POWER }
+enum class OpenLinkSampleType {
+    /** Beats a minute. */
+    HEART_RATE,
+
+    /** Steps. */
+    STEPS,
+
+    /** Steps a minute: a band's or a foot pod's. */
+    CADENCE,
+
+    /** Watts, from a power meter. */
+    POWER,
+
+    /** Crank revolutions a minute, from a cadence sensor or a power meter. */
+    CYCLING_CADENCE,
+
+    /** Metres a second, from a wheel's speed sensor. */
+    CYCLING_SPEED,
+
+    /** Metres the wheel turned since the device's previous one of these: the client adds them up. */
+    CYCLING_DISTANCE,
+
+    /** Metres a second, from a foot pod. */
+    RUNNING_SPEED,
+}
