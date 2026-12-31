@@ -26,6 +26,7 @@ import tech.mmarca.openlink.OpenLinkRecordingMode
 import tech.mmarca.openlink.OpenLinkRecordingPhase
 import tech.mmarca.openlink.OpenLinkRecordingProgress
 import tech.mmarca.openlink.OpenLinkRecordingRequest
+import tech.mmarca.openlink.OpenLinkLiveMetrics
 import tech.mmarca.openlink.OpenLinkRecordingState
 import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
@@ -183,6 +184,12 @@ class OpenLinkHost(
             control(caller, sessionId ?: return@gated, pause = false, atMillis)
         }
 
+        override fun lapRecording(sessionId: String?) = gated(OpenLink.CAPABILITY_RECORDING) { caller ->
+            sessionId ?: return@gated
+            // Only the owner of a recorded workout that runs; anyone else's lap is dropped.
+            if (sessions.canLap(sessionId, caller.packageName)) capabilities.lapRecording(caller, sessionId)
+        }
+
         override fun stopRecording(sessionId: String?) = gated(OpenLink.CAPABILITY_RECORDING) { caller ->
             sessionId ?: return@gated
             if (sessions.stopRecording(sessionId, caller.packageName)) {
@@ -314,6 +321,21 @@ class OpenLinkHost(
         if (batch.samples.isEmpty()) return
         val owner = sessions.owner(OpenLink.CAPABILITY_LIVE, batch.sessionId) ?: return
         broadcastTo(owner, OpenLink.CAPABILITY_LIVE) { listener, _ -> listener.onLiveSamples(batch) }
+    }
+
+    /**
+     * The live figures of the recorded workout [sessionId] (version 7), to the client that owns
+     * it, if it trusts the recording capability and speaks version 7: nobody else hears them. A
+     * figure out of range is dropped, an empty message not sent. Not logged.
+     */
+    fun publishRecordingMetrics(sessionId: String, metrics: OpenLinkLiveMetrics) {
+        val valid = metrics.valid().takeUnless { it.isEmpty } ?: return
+        val owner = sessions.owner(OpenLink.CAPABILITY_RECORDING, sessionId) ?: return
+        forEachListener { listener, caller ->
+            if (caller.packageName == owner && core.allows(caller, OpenLink.CAPABILITY_RECORDING) && core.versionOf(owner) >= 7) {
+                listener.onRecordingMetrics(sessionId, valid)
+            }
+        }
     }
 
     /** Ends the stopped workouts whose end is overdue, tells their owners, and waits for the next. */

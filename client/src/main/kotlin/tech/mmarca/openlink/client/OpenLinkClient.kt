@@ -32,6 +32,7 @@ import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingProgress
 import tech.mmarca.openlink.OpenLinkRecordingRequest
+import tech.mmarca.openlink.OpenLinkLiveMetrics
 import tech.mmarca.openlink.OpenLinkRecordingState
 import tech.mmarca.openlink.OpenLinkRunDynamics
 import tech.mmarca.openlink.OpenLinkSettings
@@ -78,6 +79,9 @@ class OpenLinkClient(
     val devices: StateFlow<List<OpenLinkDevice>> = core.devices
     val hostProfile: StateFlow<OpenLinkProfile?> = core.hostProfile
     val recordingStates: SharedFlow<OpenLinkRecordingState> = core.recordingStates
+
+    /** Live figures of the app's recorded workouts (version 7). See [OpenLinkClientCore.recordingMetrics]. */
+    val recordingMetrics: SharedFlow<OpenLinkSessionMetrics> = core.recordingMetrics
     val liveBatches: SharedFlow<OpenLinkLiveBatch> = core.liveBatches
     val dataWritten: SharedFlow<OpenLinkDataWritten> = core.dataWritten
     val profileExchangedAtMillis: StateFlow<Long> = core.profileExchangedAtMillis
@@ -91,6 +95,8 @@ class OpenLinkClient(
         override fun onProfileChanged(profile: OpenLinkProfile?) = post { core.events.onProfileChanged(profile ?: return@post) }
         override fun onDevicesChanged(devices: MutableList<OpenLinkDevice>?) = post { core.events.onDevicesChanged(devices.orEmpty()) }
         override fun onRecordingStateChanged(state: OpenLinkRecordingState?) = post { core.events.onRecordingStateChanged(state ?: return@post) }
+        override fun onRecordingMetrics(sessionId: String?, metrics: OpenLinkLiveMetrics?) =
+            post { core.events.onRecordingMetrics(sessionId ?: return@post, metrics ?: return@post) }
         override fun onLiveSamples(batch: OpenLinkLiveBatch?) = post { core.events.onLiveSamples(batch ?: return@post) }
         override fun onDataWritten(written: OpenLinkDataWritten?) = post { core.events.onDataWritten(written ?: return@post) }
         override fun onSettingsChanged(settings: OpenLinkSettings?) = post { core.events.onSettingsChanged(settings ?: return@post) }
@@ -201,6 +207,9 @@ class OpenLinkClient(
 
     /** Where one of the app's `STREAM` recordings stands (version 6), for the host to show on its wearable; see [OpenLinkClientCore.setRecordingProgress]. */
     fun setRecordingProgress(progress: OpenLinkRecordingProgress) = call { core.setRecordingProgress(progress) }
+
+    /** A lap (or the next plan step) of a recorded workout; only if the device offered LAP. See [OpenLinkClientCore.lapRecording]. */
+    fun lapRecording(sessionId: String) = call { core.lapRecording(sessionId) }
     fun subscribeLive(subscription: OpenLinkLiveSubscription) = call { core.subscribeLive(subscription) }
     fun unsubscribeLive(sessionId: String) = call { core.unsubscribeLive(sessionId) }
 

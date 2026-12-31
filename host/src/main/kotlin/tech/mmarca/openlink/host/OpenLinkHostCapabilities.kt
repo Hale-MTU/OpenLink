@@ -50,6 +50,14 @@ interface OpenLinkHostCapabilities {
     fun pauseRecording(caller: OpenLinkCaller, sessionId: String, atMillis: Long) = Unit
     fun resumeRecording(caller: OpenLinkCaller, sessionId: String, atMillis: Long) = Unit
 
+    /**
+     * The owner asks for a lap of [sessionId] (version 7), or the next step of its plan. Handed
+     * on only for a recorded workout the caller owns that is not being stopped; the host app
+     * takes it if the device offers [tech.mmarca.openlink.OpenLinkRecordingFeature.LAP].
+     * Empty by default.
+     */
+    fun lapRecording(caller: OpenLinkCaller, sessionId: String) = Unit
+
     // live
     fun subscribeLive(caller: OpenLinkCaller, subscription: OpenLinkLiveSubscription)
     fun unsubscribeLive(caller: OpenLinkCaller, sessionId: String)

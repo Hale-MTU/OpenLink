@@ -29,6 +29,19 @@ data class OpenLinkRecordingRequest(
      * A host or a wearable that does not know it, or one that cannot measure it, ignores it and the workout runs without.
      */
     val goal: String? = null,
+    /**
+     * Version 7: the user's maximum heart rate, which the wearable computes its zones from when
+     * [zoneBounds] is empty. Null: the wearable uses what it has. Only 30..250 counts.
+     */
+    val maxHeartRateBpm: Int? = null,
+    /**
+     * Version 7: the lowest heart rate of each zone, zone 1 first, as the client counts them, so
+     * the zone a wearable shows is the zone the client shows. Strictly rising, each 30..250, at
+     * most [MAX_ZONES]; anything else is no bounds at all.
+     */
+    val zoneBounds: List<Int> = emptyList(),
+    /** Version 7: the units the wearable shows its figures in; null: its own. */
+    val units: OpenLinkUnits? = null,
 ) : Parcelable {
     fun toBundle(): Bundle = Bundle().apply {
         putString(KEY_SESSION, sessionId)
@@ -37,6 +50,9 @@ data class OpenLinkRecordingRequest(
         if (deviceId != null) putString(KEY_DEVICE, deviceId)
         putString(KEY_MODE, mode.name)
         if (goal != null) putString(KEY_GOAL, goal)
+        putNullableInt(KEY_MAX_HR, maxHeartRateBpm)
+        if (zoneBounds.isNotEmpty()) putIntegerArrayList(KEY_ZONE_BOUNDS, ArrayList(zoneBounds))
+        if (units != null) putString(KEY_UNITS, units.name)
     }
 
     override fun describeContents(): Int = 0
@@ -50,6 +66,18 @@ data class OpenLinkRecordingRequest(
         private const val KEY_DEVICE = "deviceId"
         private const val KEY_MODE = "mode"
         private const val KEY_GOAL = "goal"
+        private const val KEY_MAX_HR = "maxHeartRateBpm"
+        private const val KEY_ZONE_BOUNDS = "zoneBounds"
+        private const val KEY_UNITS = "units"
+
+        /** The most heart-rate zones a request names bounds for. */
+        const val MAX_ZONES = 5
+
+        /** [zoneBounds] as sent: strictly rising plausible heart rates, at most [MAX_ZONES], else none. */
+        fun validZoneBounds(bounds: List<Int>): List<Int> =
+            if (bounds.size <= MAX_ZONES && bounds.all { it in OpenLinkLiveMetrics.HEART_RATE_RANGE } &&
+                bounds.zipWithNext().all { (a, b) -> a < b }
+            ) bounds else emptyList()
         private val GOAL = Regex("[a-z]{1,12}(:[0-9]{1,6}){0,3}")
         private val PLAN = Regex("plan(:[dt][0-9]{1,6}(p[0-9]{3}-[0-9]{3})?){1,20}")
         private val PACE = Regex("p([0-9]{3})-([0-9]{3})")
@@ -70,6 +98,9 @@ data class OpenLinkRecordingRequest(
             deviceId = bundle.getString(KEY_DEVICE),
             mode = bundle.getEnumOrNull<OpenLinkRecordingMode>(KEY_MODE) ?: OpenLinkRecordingMode.STREAM,
             goal = bundle.getString(KEY_GOAL)?.takeIf(::isGoal),
+            maxHeartRateBpm = bundle.getNullableInt(KEY_MAX_HR)?.takeIf { it in OpenLinkLiveMetrics.HEART_RATE_RANGE },
+            zoneBounds = validZoneBounds(bundle.getIntegerArrayList(KEY_ZONE_BOUNDS).orEmpty()),
+            units = bundle.getEnumOrNull<OpenLinkUnits>(KEY_UNITS),
         )
 
         @JvmField

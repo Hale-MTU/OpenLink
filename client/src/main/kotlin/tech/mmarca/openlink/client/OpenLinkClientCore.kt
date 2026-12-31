@@ -21,6 +21,8 @@ import tech.mmarca.openlink.OpenLinkLiveBatch
 import tech.mmarca.openlink.OpenLinkLiveSubscription
 import tech.mmarca.openlink.OpenLinkProfile
 import tech.mmarca.openlink.OpenLinkRecordingMode
+import tech.mmarca.openlink.OpenLinkLiveMetrics
+import tech.mmarca.openlink.OpenLinkRecordingFeature
 import tech.mmarca.openlink.OpenLinkRecordingPhase
 import tech.mmarca.openlink.OpenLinkRecordingProgress
 import tech.mmarca.openlink.OpenLinkRecordingRequest
@@ -77,6 +79,9 @@ sealed interface OpenLinkStatus {
  *
  * Not thread-safe by itself: [OpenLinkClient] calls it from one serial dispatcher.
  */
+/** The live figures of one recorded workout, as the client hands them to the app. */
+data class OpenLinkSessionMetrics(val sessionId: String, val metrics: OpenLinkLiveMetrics)
+
 class OpenLinkClientCore(
     private val requestedCapabilities: Set<String>,
     private val appVersion: String,
@@ -116,6 +121,10 @@ class OpenLinkClientCore(
      * collects it for as long as it holds a session.
      */
     val recordingStates: SharedFlow<OpenLinkRecordingState> = _recordingStates.asSharedFlow()
+
+    /** The live figures of the app's recorded workouts (version 7), newest kept; never logged. */
+    private val _recordingMetrics = MutableSharedFlow<OpenLinkSessionMetrics>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val recordingMetrics: SharedFlow<OpenLinkSessionMetrics> = _recordingMetrics.asSharedFlow()
 
     private val _liveBatches = MutableSharedFlow<OpenLinkLiveBatch>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val liveBatches: SharedFlow<OpenLinkLiveBatch> = _liveBatches.asSharedFlow()
@@ -359,6 +368,23 @@ class OpenLinkClientCore(
     fun pauseRecording(sessionId: String, atMillis: Long = clock()) = control(sessionId, pause = true, atMillis)
 
     fun resumeRecording(sessionId: String, atMillis: Long = clock()) = control(sessionId, pause = false, atMillis)
+
+    /**
+     * A lap of the recorded workout [sessionId] (version 7), or the next step of its plan. Sent
+     * only when the host speaks version 7 and the workout's device offers
+     * [OpenLinkRecordingFeature.LAP]; false when it was not sent. Not kept for a reconnect: a
+     * lap is a moment.
+     */
+    fun lapRecording(sessionId: String): Boolean {
+        val recording = recordings[sessionId]?.takeIf { it.records && it.phase == Phase.SENT } ?: return false
+        if (!granted(OpenLink.CAPABILITY_RECORDING) || (state()?.protocolVersion ?: 1) < 7) return false
+        val deviceId = recording.request.deviceId
+        val offered = _devices.value.any { (deviceId == null || it.id == deviceId) && OpenLinkRecordingFeature.LAP in it.recordingFeatures }
+        if (!offered) return false
+        val host = host ?: return false
+        host.lapRecording(sessionId)
+        return true
+    }
 
     fun subscribeLive(subscription: OpenLinkLiveSubscription) {
         subscriptions[subscription.sessionId] = subscription
@@ -611,6 +637,13 @@ class OpenLinkClientCore(
                 }
             }
             _recordingStates.tryEmit(state)
+        }
+
+        /** Figures of a recorded workout; dropped for a session the app does not hold or without the grant. */
+        fun onRecordingMetrics(sessionId: String, metrics: OpenLinkLiveMetrics) {
+            if (!granted(OpenLink.CAPABILITY_RECORDING)) return
+            if (recordings[sessionId]?.records != true) return
+            _recordingMetrics.tryEmit(OpenLinkSessionMetrics(sessionId, metrics.valid()))
         }
 
         fun onDataWritten(written: OpenLinkDataWritten) {

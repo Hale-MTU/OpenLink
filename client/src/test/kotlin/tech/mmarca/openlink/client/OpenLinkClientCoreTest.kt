@@ -60,6 +60,7 @@ class OpenLinkClientCoreTest {
         }
         override fun pauseRecording(sessionId: String?, atMillis: Long) { calls += "pause:$sessionId@$atMillis" }
         override fun resumeRecording(sessionId: String?, atMillis: Long) { calls += "resume:$sessionId@$atMillis" }
+        override fun lapRecording(sessionId: String?) { calls += "lap:$sessionId" }
         override fun subscribeLive(subscription: OpenLinkLiveSubscription?) { calls += "live:${subscription?.sessionId}" }
         override fun unsubscribeLive(sessionId: String?) { calls += "unlive:$sessionId" }
         var hostSettings = OpenLinkSettings.EMPTY
@@ -109,6 +110,7 @@ class OpenLinkClientCoreTest {
         override fun onDevicesChanged(devices: MutableList<OpenLinkDevice>?) = Unit
         override fun onRecordingStateChanged(state: tech.mmarca.openlink.OpenLinkRecordingState?) = Unit
         override fun onLiveSamples(batch: OpenLinkLiveBatch?) = Unit
+        override fun onRecordingMetrics(sessionId: String?, metrics: tech.mmarca.openlink.OpenLinkLiveMetrics?) = Unit
         override fun onDataWritten(written: tech.mmarca.openlink.OpenLinkDataWritten?) = Unit
         override fun onSettingsChanged(settings: OpenLinkSettings?) = Unit
         override fun onElevationTilesChanged(tiles: OpenLinkElevationTiles?) = Unit
@@ -119,6 +121,66 @@ class OpenLinkClientCoreTest {
     private val pending = OpenLinkState(trust = OpenLinkTrust.PENDING)
     private var now = 100L
     private val core = OpenLinkClientCore(OpenLink.ALL_CAPABILITIES, "2.17.0", clock = { now })
+
+    private fun lapHost(features: Set<tech.mmarca.openlink.OpenLinkRecordingFeature>, state: OpenLinkState = trusted) =
+        FakeHost(state).apply {
+            hostDevices[0] = hostDevices[0].copy(recordingFeatures = features)
+        }
+
+    private fun record(id: String = "s1") =
+        OpenLinkRecordingRequest(id, deviceId = "w1", mode = OpenLinkRecordingMode.RECORD)
+
+    @Test
+    fun `a lap is sent only when the device offered LAP`() {
+        val host = lapHost(setOf(tech.mmarca.openlink.OpenLinkRecordingFeature.LAP, tech.mmarca.openlink.OpenLinkRecordingFeature.LIVE_METRICS))
+        core.onConnected(host, NoListener)
+        core.startRecording(record())
+
+        assertThat(core.lapRecording("s1")).isTrue()
+        assertThat(host.calls).contains("lap:s1")
+        assertThat(core.lapRecording("not-mine")).isFalse()
+
+    }
+
+    @Test
+    fun `a device without LAP gets no lap`() {
+        val without = lapHost(setOf(tech.mmarca.openlink.OpenLinkRecordingFeature.GPS))
+        core.onConnected(without, NoListener)
+        core.startRecording(record("s2"))
+
+        assertThat(core.lapRecording("s2")).isFalse()
+        assertThat(without.calls.none { it.startsWith("lap") }).isTrue()
+    }
+
+    @Test
+    fun `a version 6 host gets no lap, even if its device claims the feature`() {
+        val v7 = trusted.copy(protocolVersion = 6)
+        val host = lapHost(setOf(tech.mmarca.openlink.OpenLinkRecordingFeature.LAP), v7)
+        core.onConnected(host, NoListener)
+        core.startRecording(record())
+
+        assertThat(core.lapRecording("s1")).isFalse()
+        assertThat(host.calls.none { it.startsWith("lap") }).isTrue()
+    }
+
+    @Test
+    fun `figures arrive for a session the app holds and for no other`() = runTest(UnconfinedTestDispatcher()) {
+        val host = lapHost(setOf(tech.mmarca.openlink.OpenLinkRecordingFeature.LIVE_METRICS))
+        core.onConnected(host, NoListener)
+        core.startRecording(record())
+        val heard = mutableListOf<OpenLinkSessionMetrics>()
+        val job = launch { core.recordingMetrics.collect { heard += it } }
+
+        core.events.onRecordingMetrics("s1", tech.mmarca.openlink.OpenLinkLiveMetrics(heartRateBpm = 140, zone = 3, atMillis = 7))
+        core.events.onRecordingMetrics("someone-elses", tech.mmarca.openlink.OpenLinkLiveMetrics(heartRateBpm = 99))
+        core.events.onRecordingMetrics("s1", tech.mmarca.openlink.OpenLinkLiveMetrics(heartRateBpm = 999))
+
+        assertThat(heard.map { it.sessionId }).containsExactly("s1", "s1")
+        assertThat(heard[0].metrics.heartRateBpm).isEqualTo(140)
+        // An implausible figure is dropped, not clamped.
+        assertThat(heard[1].metrics.heartRateBpm).isNull()
+        job.cancel()
+    }
 
     @Test
     fun `a stream recording's progress goes to a version 6 host, for a session the app holds, until it is stopped`() {
